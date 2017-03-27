@@ -21,4 +21,5 @@ subdirs = [
     "libese-hw",
     "examples",
     "tools",
+    "esed",
 ]
