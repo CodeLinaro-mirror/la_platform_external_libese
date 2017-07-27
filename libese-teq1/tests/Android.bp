@@ -16,9 +16,9 @@
 
 cc_test {
     name: "ese_teq1_unittests",
-    vendor: true,
-    host_supported: true,
+    proprietary: true,
     srcs: ["teq1_unittests.cpp"],
+    host_supported: true,
     shared_libs: [
         "libese",
         "libese-teq1-private",
