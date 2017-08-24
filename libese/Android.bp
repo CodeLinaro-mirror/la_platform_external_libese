@@ -39,4 +39,28 @@ cc_library {
     export_include_dirs: ["include"],
 }
 
+cc_library {
+    name: "libese_system",
+    host_supported: true,
+
+    srcs: [
+        "ese.c",
+    ],
+
+    local_include_dirs: [
+        "include",
+    ],
+
+    // Ensure that only explicitly exported symbols are visible.
+    cflags: ["-fvisibility=internal", "-std=c99"],
+    // This doesn't work yet, but is good documentation for when
+    // debugging is needed.
+    debug:  {
+        cflags: ["-DLOG_NDEBUG=0"],
+    },
+
+    shared_libs: ["libese-sysdeps", "liblog"],
+    export_include_dirs: ["include"],
+}
+
 subdirs = ["tests"]
