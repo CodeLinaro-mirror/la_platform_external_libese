@@ -43,3 +43,32 @@ cc_library {
     shared_libs: [],
     export_include_dirs: ["include"],
 }
+
+cc_library {
+    name: "libese-sysdeps_system",
+    host_supported: true,
+    srcs: [],
+    local_include_dirs: [
+        "include",
+    ],
+    cflags: ["-std=c99"],
+    debug:  {
+        cflags: ["-DLOG_NDEBUG=0"],
+    },
+    target: {
+        android: {
+            srcs: ["android-sysdeps.c"],
+        },
+
+        darwin: {
+            srcs: ["darwin-sysdeps.c"],
+        },
+
+        linux: {
+            srcs: ["android-sysdeps.c"],
+        },
+    },
+
+    shared_libs: [],
+    export_include_dirs: ["include"],
+}

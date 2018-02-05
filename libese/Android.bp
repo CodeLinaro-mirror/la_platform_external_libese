@@ -53,4 +53,19 @@ cc_library {
     export_shared_lib_headers: ["liblog"],
 }
 
+cc_library {
+    name: "libese_system",
+    host_supported: true,
+
+    srcs: [
+        "ese.c",
+        "ese_sg.c",
+    ],
+
+    export_include_dirs: ["include"],
+
+    shared_libs: ["libese-sysdeps_system", "liblog"],
+    export_shared_lib_headers: ["liblog"],
+}
+
 subdirs = ["tests"]
