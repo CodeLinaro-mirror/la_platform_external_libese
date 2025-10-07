@@ -57,8 +57,8 @@ public class Weaver extends Applet {
      */
     @Override
     public boolean select() {
-      mSlots = null;
-      return true;
+        mSlots = null;
+        return true;
     }
 
     /**
@@ -83,9 +83,7 @@ public class Weaver extends Applet {
             }
         }
 
-
         final byte buffer[] = apdu.getBuffer();
-        final byte cla = buffer[ISO7816.OFFSET_CLA];
         final byte ins = buffer[ISO7816.OFFSET_INS];
 
         // Handle standard commands
@@ -97,6 +95,11 @@ public class Weaver extends Applet {
                 default:
                     ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
             }
+        }
+
+        // Validate CLA
+        if (!apdu.isValidCLA()) {
+            ISOException.throwIt(ISO7816.SW_CLA_NOT_SUPPORTED);
         }
 
         // Handle custom applet commands
