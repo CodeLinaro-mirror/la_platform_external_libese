@@ -60,8 +60,7 @@ public abstract class KMBaseSEProvider implements KMSEProvider {
   // Below are the flag to denote device reset events
   public static final byte POWER_RESET_FALSE = (byte) 0xAA;
   public static final byte POWER_RESET_TRUE = (byte) 0x00;
-  // The computed HMAC key size.
-  private static final byte COMPUTED_HMAC_KEY_SIZE = 32;
+  private static final short SEED_CHUNK_SIZE = (short) 256;
   // The constant 'L' as defiend in
   // https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-108.pdf, page 12.
   private static byte[] CMAC_KDF_CONSTANT_L;
@@ -373,9 +372,38 @@ public abstract class KMBaseSEProvider implements KMSEProvider {
     rng.nextBytes(num, startOff, length);
   }
 
+  private short unsignedMin(short first, short second) {
+    if (first < 0 || second < 0) {
+      ISOException.throwIt(ISO7816.SW_DATA_INVALID);
+    }
+    return first <= second ? first : second;
+  }
+
   @Override
   public void addRngEntropy(byte[] num, short offset, short length) {
-    rng.setSeed(num, offset, length);
+    try {
+      short processedData = 0;
+      short currentOffset = offset;
+      byte[] tmpArray = sharedBuffer.getTransientBuffer();
+      newRandomNumber(tmpArray, (short) 0, SEED_CHUNK_SIZE);
+
+      while (processedData < length) {
+
+        short bytesToProcess = unsignedMin((short) (length - processedData), SEED_CHUNK_SIZE);
+
+        for (short index = 0; index < bytesToProcess; index++) {
+          tmpArray[index] ^= num[(short) (currentOffset + index)];
+        }
+
+        processedData += bytesToProcess;
+        currentOffset += bytesToProcess;
+      }
+
+      rng.setSeed(tmpArray, (short) 0, SEED_CHUNK_SIZE);
+
+    } finally {
+      sharedBuffer.clean();
+    }
   }
 
   protected short aesGCMEncryptInternal(
@@ -1211,18 +1239,18 @@ public abstract class KMBaseSEProvider implements KMSEProvider {
   }
 
   @Override
-  public KMKey createComputedHmacKey(
-      KMKey computedHmacKey, byte[] keyData, short offset, short length) {
-    if (length != COMPUTED_HMAC_KEY_SIZE) {
+  public KMKey createKMHmacKey(KMKey kmHmacKey, byte[] keyData, short offset, short length) {
+    // The maximum supported KMHMAC key size is 32 bytes
+    if (length < 0 || length > 32) {
       CryptoException.throwIt(CryptoException.ILLEGAL_VALUE);
     }
-    if (computedHmacKey == null) {
+    if (kmHmacKey == null) {
       HMACKey key =
           (HMACKey) KeyBuilder.buildKey(KeyBuilder.TYPE_HMAC, (short) (length * 8), false);
-      computedHmacKey = new KMHmacKey(key);
+      kmHmacKey = new KMHmacKey(key);
     }
-    ((KMHmacKey) computedHmacKey).hmacKey.setKey(keyData, offset, length);
-    return (KMKey) computedHmacKey;
+    ((KMHmacKey) kmHmacKey).hmacKey.setKey(keyData, offset, length);
+    return (KMKey) kmHmacKey;
   }
 
   @Override

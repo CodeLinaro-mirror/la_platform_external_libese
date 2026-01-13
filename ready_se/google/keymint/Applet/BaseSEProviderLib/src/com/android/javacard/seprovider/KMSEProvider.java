@@ -150,7 +150,7 @@ public interface KMSEProvider {
    *
    * @param num is the buffer in which entropy value is given.
    * @param offset is start of the buffer.
-   * @param length length of the buffer.
+   * @param length is the length of the seed data
    */
   void addRngEntropy(byte[] num, short offset, short length);
 
@@ -669,12 +669,13 @@ public interface KMSEProvider {
   /**
    * This function creates an HMACKey and initializes the key with the provided input key data.
    *
+   * @param kmHmacKey instance of the KMKey
    * @param keyData buffer containing the key data.
    * @param offset start of the buffer.
    * @param length length of the buffer.
    * @return An instance of the KMComputedHmacKey.
    */
-  KMKey createComputedHmacKey(KMKey computedHmacKey, byte[] keyData, short offset, short length);
+  KMKey createKMHmacKey(KMKey kmHmacKey, byte[] keyData, short offset, short length);
 
   /** Returns true if factory provisioned attestation key is supported. */
   boolean isAttestationKeyProvisioned();
