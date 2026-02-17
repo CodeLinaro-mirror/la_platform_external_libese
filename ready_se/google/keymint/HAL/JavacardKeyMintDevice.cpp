@@ -33,7 +33,6 @@ namespace km_utils = ::aidl::android::hardware::security::keymint::km_utils;
 using cppbor::EncodedItem;
 using cppbor::Uint;
 using ::keymaster::AuthorizationSet;
-using ::keymaster::dup_buffer;
 using ::keymaster::KeymasterBlob;
 using ::keymaster::KeymasterKeyBlob;
 using ::keymint::javacard::Instruction;
@@ -378,9 +377,7 @@ JavacardKeyMintDevice::parseWrappedKey(const vector<uint8_t>& wrappedKeyData,
     keymaster_key_format_t kmKeyFormat;
     KeymasterBlob kmWrappedKeyDescription;
 
-    size_t keyDataLen = wrappedKeyData.size();
-    uint8_t* keyData = dup_buffer(wrappedKeyData.data(), keyDataLen);
-    keymaster_key_blob_t keyMaterial = {keyData, keyDataLen};
+    keymaster_key_blob_t keyMaterial = {wrappedKeyData.data(), wrappedKeyData.size()};
     keymaster_error_t error =
         parse_wrapped_key(KeymasterKeyBlob(keyMaterial), &kmIv, &kmTransitKey, &kmSecureKey, &kmTag,
                           &authSet, &kmKeyFormat, &kmWrappedKeyDescription);
@@ -409,8 +406,8 @@ ScopedAStatus JavacardKeyMintDevice::getRootOfTrustChallenge(array<uint8_t, 16>*
         return km_utils::kmError2ScopedAStatus(err);
     }
     auto optChallenge = cbor_.getByteArrayVec(item, 1);
-    if (!optChallenge) {
-        LOG(ERROR) << "Error in sending in upgradeKey.";
+    if (!optChallenge || optChallenge->size() != 16) {
+        LOG(ERROR) << "Root Of Trust challenge size is not 16 bytes.";
         return km_utils::kmError2ScopedAStatus(KM_ERROR_UNKNOWN_ERROR);
     }
     std::move(optChallenge->begin(), optChallenge->begin() + 16, challenge->begin());

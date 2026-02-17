@@ -15,7 +15,6 @@
  */
 package com.android.javacard.keymaster;
 
-import com.android.javacard.seprovider.KMAESKey;
 import com.android.javacard.seprovider.KMAttestationCert;
 import com.android.javacard.seprovider.KMException;
 import com.android.javacard.seprovider.KMKey;
@@ -970,15 +969,18 @@ public class KMAttestationCertImpl implements KMAttestationCert {
       short appIdOff,
       short attestAppIdLen,
       byte resetSinceIdRotation,
-      KMKey masterKey) {
+      KMKey uniqueIdHmacKey) {
     // Concatenate T||C||R
     // temporal count T
-    short temp =
-        KMUtils.countTemporalCount(
-            creationTime, timeOffset, creationTimeLen, scratchPad, scratchPadOff);
-    Util.setShort(scratchPad, (short) scratchPadOff, temp);
-    temp = scratchPadOff;
-    scratchPadOff += 2;
+    KMUtils.countTemporalCount(
+        creationTime, timeOffset, creationTimeLen, scratchPad, scratchPadOff);
+    short relativeIndex = KMUtils.findFirstNonZeroByte(scratchPad, scratchPadOff, (short) 8);
+    short len = (short) (8 - relativeIndex);
+    // Move the actual value starting from scratchPadOff
+    Util.arrayCopyNonAtomic(
+        scratchPad, (short) (scratchPadOff + relativeIndex), scratchPad, scratchPadOff, len);
+    short startOff = scratchPadOff;
+    scratchPadOff += len;
 
     // Application Id C
     Util.arrayCopyNonAtomic(attestAppId, appIdOff, scratchPad, scratchPadOff, attestAppIdLen);
@@ -988,20 +990,12 @@ public class KMAttestationCertImpl implements KMAttestationCert {
     scratchPad[scratchPadOff] = resetSinceIdRotation;
     scratchPadOff++;
 
-    // Get the key data from the master key
-    KMAESKey aesKey = (KMAESKey) masterKey;
-    short mKeyData = KMByteBlob.instance((short) (aesKey.aesKey.getSize() / 8));
-    aesKey.aesKey.getKey(
-        KMByteBlob.cast(mKeyData).getBuffer(), /* Key */
-        KMByteBlob.cast(mKeyData).getStartOff()); /* Key start*/
     timeOffset = KMByteBlob.instance((short) 32);
     appIdOff =
         seProvider.hmacSign(
-            KMByteBlob.cast(mKeyData).getBuffer(), /* Key */
-            KMByteBlob.cast(mKeyData).getStartOff(), /* Key start*/
-            KMByteBlob.cast(mKeyData).length(), /* Key length*/
+            uniqueIdHmacKey,
             scratchPad, /* data */
-            temp, /* data start */
+            startOff, /* data start */
             scratchPadOff, /* data length */
             KMByteBlob.cast(timeOffset).getBuffer(), /* signature buffer */
             KMByteBlob.cast(timeOffset).getStartOff()); /* signature start */
