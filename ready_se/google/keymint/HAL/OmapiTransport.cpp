@@ -263,8 +263,11 @@ keymaster_error_t OmapiTransport::closeConnection() {
 bool OmapiTransport::isConnected() {
     // Check already initialization completed or not
     if (omapiSeService != nullptr && eSEReader != nullptr) {
-        LOG(DEBUG) << "Connection initialization already completed";
-        return true;
+        bool status = false;
+        if (session != nullptr && (session->isClosed(&status).isOk() && !status)) {
+            LOG(DEBUG) << "Connection initialization already completed";
+            return true;
+        }
     }
 
     LOG(DEBUG) << "Connection initialization not completed";
