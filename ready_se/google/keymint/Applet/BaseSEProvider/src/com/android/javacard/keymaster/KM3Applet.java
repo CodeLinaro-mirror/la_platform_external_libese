@@ -34,18 +34,7 @@ public class KM3Applet extends KMAndroidSEApplet {
    * @param bLength the length in bytes of the parameter data in bArray
    */
   public static void install(byte[] bArray, short bOffset, byte bLength) {
-    if (bLength == 0) {
-      // This change addresses a compatibility issue with JCardSim.
-      // The `install()` method in Java Card's framework receives a buffer containing installation
-      // parameters, including the applet's AID. However, JCardSim doesn't send the AID in this
-      // buffer, causing the buffer length to be 0. Calling `register()` with installation
-      // parameters in this scenario would throw an exception. This conditional check ensures that
-      // the no-argument `register()` method is called when the buffer length is 0, allowing the
-      // applet to be installed correctly in JCardSim.
-      new KM3Applet().register();
-    } else {
-      new KM3Applet().register(bArray, (short) (bOffset + 1), bArray[bOffset]);
-    }
+    new KM3Applet().register(bArray, (short) (bOffset + 1), bArray[bOffset]);
   }
 
   @Override
