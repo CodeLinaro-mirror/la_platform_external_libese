@@ -32,6 +32,7 @@ import org.junit.BeforeClass;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 
 import javax.smartcardio.CommandAPDU;
 import javax.smartcardio.ResponseAPDU;
@@ -42,8 +43,8 @@ import javax.smartcardio.ResponseAPDU;
  */
 public class KMBaseFunctionalTest {
 
-    /** Constant field used as P1 parameter in the APDU for KeyMint4.0 */
-    private static final byte APDU_KM4_P1 = 0x70;
+    /** Constant field used as P1 parameter in the APDU for KeyMint3.0 */
+    private static final byte APDU_KM3_P1 = 0x60;
 
     private static final String KEYMINT_APPLET_AID = "A00000006203020C010101";
     private static final byte KEYMINT_CMD_APDU_START = 0x20;
@@ -70,10 +71,39 @@ public class KMBaseFunctionalTest {
     @BeforeClass
     public static void setup() {
         mSimulator = new CardSimulator();
+
+        byte[] aidBytes = HexFormat.of().parseHex(KEYMINT_APPLET_AID);
+        byte aidLength = (byte) aidBytes.length;
+
+        // Installs the applet into the simulator with GlobalPlatform-compliant
+        // parameters.
+        // The install parameters follow the LV (Length-Value) format:
+        // [Li][AID][Lc][ControlInfo][La][AppletData]
+        // - Li: Instance AID Length
+        // - Lc: Control Info Length (0x00 for this installation)
+        // - La: Applet Data Length (0x00 for this installation)
+
+        // Total length = 1 (Li) + aidLen + 1 (Lc) + 1 (La)
+        short totalLen = (short) (1 + aidLength + 1 + 1);
+        ByteBuffer inputParamBytes = ByteBuffer.allocate(totalLen);
+
+        // Construction of the Installation Parameters (LV pairs)
+        inputParamBytes.put(aidLength); // Li: Length of Instance AID
+        inputParamBytes.put(aidBytes); // Instance AID bytes
+        inputParamBytes.put((byte) 0); // Lc: Length of Control Info (Empty)
+        inputParamBytes.put((byte) 0); // La: Length of Applet Data (Empty)
+
         AID appletAID = AIDUtil.create(KEYMINT_APPLET_AID);
-        mSimulator.installApplet(appletAID, KM4Applet.class);
+
+        mSimulator.installApplet(
+                appletAID,
+                KM3Applet.class,
+                inputParamBytes.array(),
+                (short) 0,
+                (byte) inputParamBytes.capacity());
+
         mSimulator.selectApplet(appletAID);
-        mP1 = APDU_KM4_P1;
+        mP1 = APDU_KM3_P1;
 
         mEncoder = new KMEncoder();
         mDecoder = new KMDecoder();
