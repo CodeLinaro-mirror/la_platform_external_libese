@@ -280,6 +280,67 @@ public class KMBaseFunctionalTest {
         return builder.build();
     }
 
+    public short buildAsymmetricOperationParams(byte padding, byte digest, byte mgfDigest) {
+        KMKeyParametersBuilder builder =
+                new KMKeyParametersBuilder()
+                        .padding(new byte[] {padding})
+                        .digest(new byte[] {digest});
+        if (mgfDigest != KMType.DIGEST_NONE) {
+            builder.mgfDigest(new byte[] {mgfDigest});
+        }
+        return builder.build();
+    }
+
+    /**
+     * Generates an RSA key without attestation and validates the response.
+     *
+     * <p>This helper constructs a {@code GENERATE_KEY} APDU with a comprehensive set of
+     * authorizations, including all supported block modes, paddings, and purposes. It transmits the
+     * command to the applet and asserts that the operation completes successfully.
+     *
+     * @param keySizeBits The bit length of the RSA key (e.g., 2048).
+     * @param appId The application ID to bind to the key.
+     * @param appData The application data to bind to the key.
+     * @param unlockedDeviceRequired {@code true} if the key should be restricted to an unlocked
+     *     device state.
+     * @return A handle to a {@code KMArray} containing the generated key blob.
+     */
+    public short generateRsaKeyNoAttestKey(
+            short keySizeBits, byte[] appId, byte[] appData, boolean unlockedDeviceRequired) {
+        KMKeyParametersBuilder builder =
+                new KMKeyParametersBuilder()
+                        .padding(
+                                new byte[] {
+                                    KMType.PADDING_NONE,
+                                    KMType.RSA_OAEP,
+                                    KMType.RSA_PKCS1_1_5_ENCRYPT,
+                                    KMType.RSA_PSS,
+                                    KMType.RSA_PKCS1_1_5_SIGN
+                                })
+                        .digest(new byte[] {KMType.DIGEST_NONE, KMType.SHA2_256})
+                        .keySize(keySizeBits)
+                        .purpose(
+                                new byte[] {
+                                    KMType.ENCRYPT, KMType.DECRYPT, KMType.SIGN, KMType.VERIFY
+                                })
+                        .noAuthRequired()
+                        .algorithm(KMType.RSA)
+                        .publicExponent(65537L)
+                        .setDefaultValidity();
+        if (appId != null) {
+            builder.applicationId(appId);
+        }
+        if (appData != null) {
+            builder.applicationData(appData);
+        }
+        if (unlockedDeviceRequired) {
+            builder.unlockedDeviceRequired();
+        }
+        short keyParams = builder.build();
+
+        return generateKey(keyParams);
+    }
+
     /**
      * This function prepares a generate key APDU command, send it to the applet, parses and
      * validates the output response. It creates a key with all possible values for block mode,
@@ -322,6 +383,16 @@ public class KMBaseFunctionalTest {
         }
         short keyParams = builder.build();
 
+        return generateKey(keyParams);
+    }
+
+    /**
+     * Generates a key with the specified parameters.
+     *
+     * @param keyParams CBOR encoded key parameters.
+     * @return Returns a handle to the KMArray instance.
+     */
+    public short generateKey(short keyParams) {
         short emptyBlob = KMByteBlob.instance((short) 0);
         short emptyKeyParams = new KMKeyParametersBuilder().build();
         CommandAPDU apdu =
