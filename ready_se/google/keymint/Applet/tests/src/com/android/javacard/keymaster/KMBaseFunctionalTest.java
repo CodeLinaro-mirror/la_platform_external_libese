@@ -491,7 +491,6 @@ public class KMBaseFunctionalTest {
      *     (e.g., padding, digest, block mode).
      * @return A {@code BeginResult} object encapsulating the operation handle and output
      *     parameters.
-     * @throws AssertionFailedError if the applet returns a non-zero error code.
      */
     public BeginResult executeBeginSuccess(byte keyPurpose, short keyBlob, short keyParams) {
         // Prepare Begin request
@@ -555,7 +554,6 @@ public class KMBaseFunctionalTest {
      * @param offset The starting position within the {@code message} buffer.
      * @param len The number of bytes from the {@code message} buffer to process.
      * @return An {@code OperationResult} containing the processed data and error code.
-     * @throws AssertionFailedError if the applet returns a non-zero error code.
      */
     public OperationResult executeUpdateSuccess(
             byte[] opHandleBytes, byte[] message, short offset, short len) {
@@ -602,20 +600,29 @@ public class KMBaseFunctionalTest {
      * ciphertext blocks, decrypted plaintext, or the generated signature—is captured within the
      * {@code OperationResult}.
      *
+     * <p>This method should be used if the signature must be verified for HMAC verification
+     * operations.
+     *
      * @param opHandleBytes The operation handle returned by a previous {@code begin} call.
      * @param message The final buffer of data to be processed.
      * @param offset The starting position within the {@code message} buffer.
-     * @param len The number of bytes in the final segment.
+     * @param len The number of bytes from the {@code message} buffer to process.
+     * @param signature The signature to be verified.
      * @return An {@code OperationResult} containing the final processed output and status.
-     * @throws AssertionFailedError if the applet returns a non-zero error code.
      */
-    public OperationResult finish(byte[] opHandleBytes, byte[] message, short offset, short len) {
+    public OperationResult finish(
+            byte[] opHandleBytes, byte[] message, short offset, short len, byte[] signature) {
         short hwToken = KMHardwareAuthToken.instance();
         short verToken = KMVerificationToken.instance();
         short confToken = KMByteBlob.instance((short) 0);
         short operationHandle = KMInteger.uint_64(opHandleBytes, (short) 0);
         short data = KMByteBlob.instance(message, offset, len);
-        short signatureTag = KMByteBlob.instance((short) 0);
+        short signatureTag;
+        if (signature != null) {
+            signatureTag = KMByteBlob.instance(signature, (short) 0, (short) signature.length);
+        } else {
+            signatureTag = KMByteBlob.instance((short) 0);
+        }
         CommandAPDU apdu =
                 encodeCommandAPDU(
                         new short[] {
@@ -666,20 +673,55 @@ public class KMBaseFunctionalTest {
     }
 
     /**
+     * Finalizes a KeyMint operation and returns the result.
+     *
+     * <p>This method constructs the {@code finish} APDU request using the provided operation handle
+     * and the final segment of input data. The resulting final output—such as the remaining
+     * ciphertext blocks, decrypted plaintext, or the generated signature—is captured within the
+     * {@code OperationResult}.
+     *
+     * @param opHandleBytes The operation handle returned by a previous {@code begin} call.
+     * @param message The final buffer of data to be processed.
+     * @param offset The starting position within the {@code message} buffer.
+     * @param len The number of bytes from the {@code message} buffer to process.
+     * @return An {@code OperationResult} containing the final processed output and status.
+     */
+    public OperationResult finish(byte[] opHandleBytes, byte[] message, short offset, short len) {
+        return finish(opHandleBytes, message, offset, len, null);
+    }
+
+    /**
+     * Finalizes a KeyMint operation and validates that the response is successful.
+     *
+     * <p>This method should be used if the signature must be verified for HMAC verification
+     * operations.
+     *
+     * @param opHandleBytes The operation handle returned by a previous {@code begin} call.
+     * @param message The final buffer of data to be processed.
+     * @param offset The starting position within the {@code message} buffer.
+     * @param len The number of bytes from the {@code message} buffer to process.
+     * @param signature The signature to be verified.
+     * @return An {@code OperationResult} containing the final processed output and status.
+     */
+    public OperationResult executeFinishSuccess(
+            byte[] opHandleBytes, byte[] message, short offset, short len, byte[] signature) {
+        OperationResult result = finish(opHandleBytes, message, offset, len, signature);
+        assertEquals(KMError.OK, result.errorCode);
+        return result;
+    }
+
+    /**
      * Finalizes a KeyMint operation and validates that the response is successful.
      *
      * @param opHandleBytes The operation handle returned by a previous {@code begin} call.
      * @param message The final buffer of data to be processed.
      * @param offset The starting position within the {@code message} buffer.
-     * @param len The number of bytes in the final segment.
+     * @param len The number of bytes from the {@code message} buffer to process.
      * @return An {@code OperationResult} containing the final processed output and status.
-     * @throws AssertionFailedError if the applet returns a non-zero error code.
      */
     public OperationResult executeFinishSuccess(
             byte[] opHandleBytes, byte[] message, short offset, short len) {
-        OperationResult result = finish(opHandleBytes, message, offset, len);
-        assertEquals(KMError.OK, result.errorCode);
-        return result;
+        return executeFinishSuccess(opHandleBytes, message, offset, len, null);
     }
 
     /**

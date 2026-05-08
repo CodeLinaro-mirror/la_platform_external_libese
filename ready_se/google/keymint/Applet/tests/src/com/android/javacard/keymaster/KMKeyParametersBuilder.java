@@ -109,6 +109,11 @@ public class KMKeyParametersBuilder {
         return this;
     }
 
+    public KMKeyParametersBuilder ecCurve(byte value) {
+        mKeyParameters.put("eccurve", enumTag(KMType.ECCURVE, value));
+        return this;
+    }
+
     public KMKeyParametersBuilder nonce(byte[] nonce) {
         mKeyParameters.put("nonce", byteTag(KMType.NONCE, nonce));
         return this;
