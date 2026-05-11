@@ -50,7 +50,7 @@ ESE_API uint32_t ese_sg_to_buf(const struct EseSgBuffer *src, uint32_t src_cnt,
       continue;
     }
     uint32_t copy_len = min_u32(remaining, buf->len - start_at);
-    ese_memcpy(dst, buf->c_base + start_at, copy_len);
+    memcpy(dst, buf->c_base + start_at, copy_len);
     dst += copy_len;
     remaining -= copy_len;
     start_at = 0;
@@ -75,7 +75,7 @@ ESE_API uint32_t ese_sg_from_buf(struct EseSgBuffer *dst, uint32_t dst_cnt,
       continue;
     }
     uint32_t copy_len = min_u32(remaining, buf->len - start_at);
-    ese_memcpy(buf->base + start_at, src, copy_len);
+    memcpy(buf->base + start_at, src, copy_len);
     src += copy_len;
     remaining -= copy_len;
     start_at = 0;

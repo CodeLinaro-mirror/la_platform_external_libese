@@ -19,14 +19,6 @@
 
 #include <libkern/OSByteOrder.h>
 
-void *ese_memcpy(void *__dest, const void *__src, uint64_t __n) {
-  return memcpy(__dest, __src, __n);
-}
-
-void *ese_memset(void *__s, int __c, uint64_t __n) {
-  return memset(__s, __c, __n);
-}
-
 uint32_t ese_be32toh(uint32_t big_endian_32bits) {
   return OSSwapBigToHostInt32(big_endian_32bits);
 }
