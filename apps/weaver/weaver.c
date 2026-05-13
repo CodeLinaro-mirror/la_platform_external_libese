@@ -154,7 +154,7 @@ ese_weaver_session_close(struct EseWeaverSession *session) {
   }
   /* Release the channel */
   uint8_t close_channel[sizeof(kManageChannelClose)];
-  ese_memcpy(close_channel, kManageChannelClose, sizeof(kManageChannelClose));
+  memcpy(close_channel, kManageChannelClose, sizeof(kManageChannelClose));
   close_channel[0] |= session->channel_id;
   close_channel[3] |= session->channel_id;
   rx_len = ese_transceive(session->ese, close_channel, sizeof(close_channel),
@@ -189,7 +189,7 @@ ESE_API EseAppResult ese_weaver_get_num_slots(struct EseWeaverSession *session,
 
   // Prepare command
   uint8_t get_num_slots[sizeof(kGetNumSlots)];
-  ese_memcpy(get_num_slots, kGetNumSlots, sizeof(kGetNumSlots));
+  memcpy(get_num_slots, kGetNumSlots, sizeof(kGetNumSlots));
   get_num_slots[0] |= session->channel_id;
 
   // Send command
