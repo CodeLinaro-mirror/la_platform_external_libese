@@ -3579,17 +3579,16 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
             KMException.throwIt(KMError.MISSING_MAC_LENGTH);
           }
         } else {
-          // MAC length may not be specified for verify.
-          if (op.getPurpose() == KMType.VERIFY) {
-            KMException.throwIt(KMError.INVALID_ARGUMENT);
-          }
           if (macLen % 8 != 0 || macLen > SHA256_DIGEST_LEN_BITS || macLen < MIN_HMAC_LENGTH_BITS) {
             KMException.throwIt(KMError.UNSUPPORTED_MAC_LENGTH);
           }
           if (macLen < minMacLen) {
             KMException.throwIt(KMError.INVALID_MAC_LENGTH);
           }
-          op.setMacLength(macLen);
+          // Set the Mac length only for SIGN operation as it is not intended for use in VERIFY.
+          if (op.getPurpose() == KMType.SIGN) {
+            op.setMacLength(macLen);
+          }
         }
         break;
       default:
