@@ -251,7 +251,6 @@ public class KMSigningOperationsTest extends KMBaseFunctionalTest {
             opParams =
                     new KMKeyParametersBuilder()
                             .digest(new byte[] {KMType.SHA2_256})
-                            .macLength((short) 128)
                             .build();
             BeginResult verifyBegin = executeBeginSuccess(KMType.VERIFY, keyBlobPtr, opParams);
             executeFinishSuccess(
