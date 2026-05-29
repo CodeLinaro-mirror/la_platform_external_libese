@@ -52,12 +52,14 @@ public class KMBaseFunctionalTest {
     private static final byte INS_BEGIN_OPERATION_CMD = KEYMINT_CMD_APDU_START + 16; // 0x30
     private static final byte INS_UPDATE_OPERATION_CMD = KEYMINT_CMD_APDU_START + 17; // 0x31
     private static final byte INS_FINISH_OPERATION_CMD = KEYMINT_CMD_APDU_START + 18; // 0x32
+    protected static final byte INS_DEVICE_LOCKED_CMD = KEYMINT_CMD_APDU_START + 20; // 0x34
+    protected static final byte INS_DESTROY_ATT_IDS_CMD = KEYMINT_CMD_APDU_START + 11; // 0x2B
 
     /**
      * The {@code CardSimulator} instance used to manage the applet lifecycle (installation and
      * deletion) and to transmit APDU commands to the applet within the JCardSim environment.
      */
-    private static CardSimulator mSimulator;
+    protected static CardSimulator mSimulator;
 
     /** The {@code KMEncoder} instance used to Encode the data into CBOR format. */
     private static KMEncoder mEncoder;
@@ -436,7 +438,7 @@ public class KMBaseFunctionalTest {
      * @param response The raw CBOR-encoded response buffer from the applet.
      * @return A handle to a {@code KMArray} instance containing the decoded response data.
      */
-    private short decodeResponse(short[] expectedKMTypesInOrder, byte[] response) {
+    protected short decodeResponse(short[] expectedKMTypesInOrder, byte[] response) {
         short inst = createKMArray(expectedKMTypesInOrder);
         return mDecoder.decode(inst, response, (short) 0, (short) response.length);
     }
@@ -453,7 +455,7 @@ public class KMBaseFunctionalTest {
      * @param cmd The instruction byte (INS) for the resulting APDU command.
      * @return An instance of {@code CommandAPDU} containing the encoded CBOR payload.
      */
-    private CommandAPDU encodeCommandAPDU(short[] requestParameters, byte cmd) {
+    protected CommandAPDU encodeCommandAPDU(short[] requestParameters, byte cmd) {
         short inst = createKMArray(requestParameters);
         return KMTestUtils.encodeApdu(mEncoder, cmd, mP1, inst);
     }

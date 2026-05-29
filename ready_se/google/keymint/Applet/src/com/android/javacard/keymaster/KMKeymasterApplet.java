@@ -1319,9 +1319,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         case INS_FINISH_IMPORT_WRAPPED_KEY_CMD:
           processFinishImportWrappedKeyCmd(apdu);
           break;
-        case INS_EXPORT_KEY_CMD:
-          processExportKeyCmd(apdu);
-          break;
         case INS_UPGRADE_KEY_CMD:
           processUpgradeKeyCmd(apdu);
           break;
@@ -1336,12 +1333,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
           break;
         case INS_COMPUTE_SHARED_HMAC_CMD:
           processComputeSharedHmacCmd(apdu);
-          break;
-        case INS_DESTROY_ATT_IDS_CMD:
-          processDestroyAttIdsCmd(apdu);
-          break;
-        case INS_VERIFY_AUTHORIZATION_CMD:
-          processVerifyAuthorizationCmd(apdu);
           break;
         case INS_GET_HMAC_SHARING_PARAM_CMD:
           processGetHmacSharingParamCmd(apdu);
@@ -1364,9 +1355,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         case INS_ABORT_OPERATION_CMD:
           processAbortOperationCmd(apdu);
           break;
-        case INS_DEVICE_LOCKED_CMD:
-          processDeviceLockedCmd(apdu);
-          break;
         case INS_EARLY_BOOT_ENDED_CMD:
           processEarlyBootEndedCmd(apdu);
           break;
@@ -1387,6 +1375,10 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
           processGetRootOfTrustChallenge(apdu);
           break;
         case INS_GET_ROT_DATA_CMD:
+        case INS_DEVICE_LOCKED_CMD:
+        case INS_DESTROY_ATT_IDS_CMD:
+        case INS_EXPORT_KEY_CMD:
+        case INS_VERIFY_AUTHORIZATION_CMD:
           sendResponse(apdu, KMError.UNIMPLEMENTED);
           break;
         case INS_SEND_ROT_DATA_CMD:
@@ -1600,40 +1592,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
 
   private void processEarlyBootEndedCmd(APDU apdu) {
     kmDataStore.setEarlyBootEndedStatus(true);
-    sendResponse(apdu, KMError.OK);
-  }
-
-  private short deviceLockedCmd(APDU apdu) {
-    short cmd = KMArray.instance((short) 2);
-    short ptr = KMVerificationToken.exp();
-    // passwordOnly
-    KMArray.cast(cmd).add((short) 0, KMInteger.exp());
-    // verification token
-    KMArray.cast(cmd).add((short) 1, ptr);
-    return receiveIncoming(apdu, cmd);
-  }
-
-  private void processDeviceLockedCmd(APDU apdu) {
-    short cmd = deviceLockedCmd(apdu);
-    byte[] scratchPad = apdu.getBuffer();
-    short passwordOnly = KMArray.cast(cmd).get((short) 0);
-    short verToken = KMArray.cast(cmd).get((short) 1);
-    passwordOnly = KMInteger.cast(passwordOnly).getByte();
-    validateVerificationToken(verToken, scratchPad);
-    short verTime = KMVerificationToken.cast(verToken).getTimestamp();
-    short lastDeviceLockedTime;
-    try {
-      lastDeviceLockedTime = kmDataStore.getDeviceTimeStamp();
-    } catch (KMException e) {
-      lastDeviceLockedTime = KMInteger.uint_8((byte) 0);
-    }
-    if (KMInteger.compare(verTime, lastDeviceLockedTime) > 0) {
-      Util.arrayFillNonAtomic(scratchPad, (short) 0, KMInteger.UINT_64, (byte) 0);
-      KMInteger.cast(verTime).getValue(scratchPad, (short) 0, KMInteger.UINT_64);
-      kmDataStore.setDeviceLock(true);
-      kmDataStore.setDeviceLockPasswordOnly(passwordOnly == 0x01);
-      kmDataStore.setDeviceLockTimestamp(scratchPad, (short) 0, KMInteger.UINT_64);
-    }
     sendResponse(apdu, KMError.OK);
   }
 
@@ -2129,10 +2087,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     sendOutgoing(apdu, resp);
   }
 
-  private void processExportKeyCmd(APDU apdu) {
-    sendResponse(apdu, KMError.UNIMPLEMENTED);
-  }
-
   private void processWrappingKeyBlob(short keyBlob, short wrapParams, byte[] scratchPad) {
     // Read App Id and App Data if any from un wrapping key params
     data[APP_ID] = getApplicationId(wrapParams);
@@ -2584,15 +2538,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     }
   }
 
-  private void processDestroyAttIdsCmd(APDU apdu) {
-    kmDataStore.deleteAttestationIds();
-    sendResponse(apdu, KMError.OK);
-  }
-
-  private void processVerifyAuthorizationCmd(APDU apdu) {
-    sendResponse(apdu, KMError.UNIMPLEMENTED);
-  }
-
   private short abortOperationCmd(APDU apdu) {
     short cmd = KMArray.instance((short) 1);
     KMArray.cast(cmd).add((short) 0, KMInteger.exp());
@@ -2963,39 +2908,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
       if (!kmDataStore.persistAuthTag(data[AUTH_TAG])) {
         KMException.throwIt(KMError.TOO_MANY_OPERATIONS);
       }
-    }
-  }
-
-  private void authorizeDeviceUnlock(byte[] scratchPad) {
-    // If device is locked and key characteristics requires unlocked device then check whether
-    // HW auth token has correct timestamp.
-    short ptr =
-        KMKeyParameters.findTag(
-            KMType.BOOL_TAG, KMType.UNLOCKED_DEVICE_REQUIRED, data[HW_PARAMETERS]);
-
-    if (ptr != KMType.INVALID_VALUE && kmDataStore.getDeviceLock()) {
-      if (data[HW_TOKEN] == KMType.INVALID_VALUE) {
-        KMException.throwIt(KMError.DEVICE_LOCKED);
-      }
-      ptr = KMHardwareAuthToken.cast(data[HW_TOKEN]).getTimestamp();
-      // Check if the current auth time stamp is greater than device locked time stamp
-      short ts = kmDataStore.getDeviceTimeStamp();
-      if (KMInteger.compare(ptr, ts) <= 0) {
-        KMException.throwIt(KMError.DEVICE_LOCKED);
-      }
-      // Now check if the device unlock requires password only authentication and whether
-      // auth token is generated through password authentication or not.
-      scratchPad[0] = KMType.PASSWORD;
-      short authTypeLen = 1;
-      if (kmDataStore.getDeviceLockPasswordOnly()) {
-        if (!hwAuthTypeMatches(scratchPad, (short) 0, authTypeLen, scratchPad, authTypeLen)) {
-          KMException.throwIt(KMError.DEVICE_LOCKED);
-        }
-      }
-      // Unlock the device
-      // repository.deviceLockedFlag = false;
-      kmDataStore.setDeviceLock(false);
-      kmDataStore.clearDeviceLockTimeStamp();
     }
   }
 
@@ -3607,7 +3519,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
       data[HW_TOKEN] = KMType.INVALID_VALUE;
     }
     authorizeUserSecureIdAuthTimeout(op, scratchPad);
-    authorizeDeviceUnlock(scratchPad);
     authorizeKeyUsageForCount(scratchPad);
 
     KMTag.assertAbsence(
