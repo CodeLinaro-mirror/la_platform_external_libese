@@ -47,7 +47,7 @@ public class KMBaseFunctionalTest {
     private static final byte APDU_KM3_P1 = 0x60;
 
     private static final String KEYMINT_APPLET_AID = "A00000006203020C010101";
-    private static final byte KEYMINT_CMD_APDU_START = 0x20;
+    protected static final byte KEYMINT_CMD_APDU_START = 0x20;
     private static final byte INS_GENERATE_KEY_CMD = KEYMINT_CMD_APDU_START + 1; // 0x21
     private static final byte INS_BEGIN_OPERATION_CMD = KEYMINT_CMD_APDU_START + 16; // 0x30
     private static final byte INS_UPDATE_OPERATION_CMD = KEYMINT_CMD_APDU_START + 17; // 0x31
@@ -62,13 +62,13 @@ public class KMBaseFunctionalTest {
     protected static CardSimulator mSimulator;
 
     /** The {@code KMEncoder} instance used to Encode the data into CBOR format. */
-    private static KMEncoder mEncoder;
+    protected static KMEncoder mEncoder;
 
     /** The {@code KMDecoder} instance used to parse the CBOR data. */
-    private static KMDecoder mDecoder;
+    protected static KMDecoder mDecoder;
 
     /** P1 field in the APDU. */
-    private static byte mP1;
+    protected static byte mP1;
 
     @BeforeClass
     public static void setup() {
