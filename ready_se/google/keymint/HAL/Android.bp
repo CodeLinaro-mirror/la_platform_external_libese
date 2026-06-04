@@ -98,7 +98,15 @@ cc_library {
     ],
 }
 
-cc_defaults {
+soong_config_module_type {
+    name: "libjc_keymint_defaults_cc_defaults",
+    module_type: "cc_defaults",
+    config_namespace: "cf_x86_64_strongbox_simulator",
+    bool_variables: ["include_strongbox_simulator"],
+    properties: ["cflags"],
+}
+
+libjc_keymint_defaults_cc_defaults {
     name: "libjc_keymint_defaults",
     srcs: [
         "CborConverter.cpp",
@@ -127,6 +135,11 @@ cc_defaults {
     ],
     export_shared_lib_headers: ["libjc_keymint_transport"],
     export_include_dirs: ["."],
+    soong_config_variables: {
+        include_strongbox_simulator: {
+            cflags: ["-DSTRONGBOX_SIMULATOR"],
+        },
+    },
 }
 
 cc_defaults {

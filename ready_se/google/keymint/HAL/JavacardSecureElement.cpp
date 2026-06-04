@@ -169,8 +169,32 @@ keymaster_error_t JavacardSecureElement::sendData(Instruction ins, std::vector<u
     // Response size should be greater than 2. Cbor output data followed by two bytes of APDU
     // status.
     if ((response.size() <= 2) || (getApduStatus(response) != APDU_RESP_STATUS_OK)) {
-        LOG(ERROR) << "Response of the sendData is wrong: response size = " << response.size()
-                   << " apdu status = " << getApduStatus(response);
+#ifdef STRONGBOX_SIMULATOR
+        // If the host simulator closed the logical channel (e.g. because all
+        // channels were closed or the simulator restarted) but KeyMint still
+        // attempts to use it, the simulator returns SW_APPLET_SELECT_FAILED (0x6999).
+        // Returning false here triggers the retry logic in sendData(), which
+        // re-initializes the connection and re-opens the channel.
+        if (response.size() >= 2 &&
+            getApduStatus(response) == APDU_RESP_STATUS_APPLET_SELECT_FAILED) {
+            LOG(INFO) << "Channel is closed or Applet select failed (0x6999). Retrying by "
+                         "re-initializing connection...";
+            transport_->closeConnection();
+            response.clear();
+            ret = transport_->sendData(apdu, response);
+            if (ret == KM_ERROR_OK && response.size() > 2 &&
+                getApduStatus(response) == APDU_RESP_STATUS_OK) {
+                // Retry succeeded
+                response.pop_back();
+                response.pop_back();
+                return KM_ERROR_OK;
+            }
+            LOG(ERROR) << "Retry failed after 0x6999 select failure.";
+        }
+#endif
+        LOG(ERROR) << "Return error code: " << static_cast<int>(ret)
+                   << "apdu response size = " << response.size()
+                   << " apdu status = " << (response.size() >= 2 ? getApduStatus(response) : 0);
         return (KM_ERROR_UNKNOWN_ERROR);
     }
     // remove the status bytes
