@@ -18,6 +18,7 @@
 
 #include <stdbool.h> /* bool */
 #include <stdint.h> /* uint*_t */
+#include <string.h> /* memcpy(), memset() */
 
 #define ESE_UINT32_MAX (UINT32_MAX)
 
@@ -38,9 +39,6 @@
 #ifndef _static_assert
 #define _static_assert(what, why) { while (!(1 / (!!(what)))); }
 #endif
-
-extern void *ese_memcpy(void *__dest, const void *__src, uint64_t __n);
-extern void *ese_memset(void *__s, int __c, uint64_t __n);
 
 extern uint32_t ese_be32toh(uint32_t big_endian_32bits);
 extern uint32_t ese_htobe32(uint32_t host_32bits);

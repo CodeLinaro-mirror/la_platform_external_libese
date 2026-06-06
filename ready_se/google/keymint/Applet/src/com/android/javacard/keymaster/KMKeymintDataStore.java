@@ -124,8 +124,6 @@ public class KMKeymintDataStore implements KMUpgradable {
       diceCertChain = new byte[DICE_CERT_CHAIN_MAX_SIZE];
       oemRootPublicKey = new byte[65];
     }
-    setDeviceLockPasswordOnly(false);
-    setDeviceLock(false);
     // Allocate MODULE_HASH_SIZE + 1 bytes. Actual module
     // hash length is stored in the first byte. The first byte
     // indicates whether the value has been set.
@@ -268,37 +266,12 @@ public class KMKeymintDataStore implements KMUpgradable {
     return (byte) ((repository.getHeap())[KMByteBlob.cast(blob).getStartOff()]) == 0x01;
   }
 
-  public boolean getDeviceLock() {
-    return readBoolean(DEVICE_LOCKED);
-  }
-
-  public void setDeviceLock(boolean flag) {
-    writeBoolean(DEVICE_LOCKED, flag);
-  }
-
-  public boolean getDeviceLockPasswordOnly() {
-    return readBoolean(DEVICE_LOCKED_PASSWORD_ONLY);
-  }
-
-  public void setDeviceLockPasswordOnly(boolean flag) {
-    writeBoolean(DEVICE_LOCKED_PASSWORD_ONLY, flag);
-  }
-
   public boolean getEarlyBootEndedStatus() {
     return readBoolean(EARLY_BOOT_ENDED_FLAG);
   }
 
   public void setEarlyBootEndedStatus(boolean flag) {
     writeBoolean(EARLY_BOOT_ENDED_FLAG, flag);
-  }
-
-  public short getDeviceTimeStamp() {
-    short blob = readData(DEVICE_LOCKED_TIME);
-    if (blob == KMType.INVALID_VALUE) {
-      KMException.throwIt(KMError.INVALID_DATA);
-    }
-    return KMInteger.uint_64(
-        KMByteBlob.cast(blob).getBuffer(), KMByteBlob.cast(blob).getStartOff());
   }
 
   public void setOsVersion(byte[] buf, short start, short len) {
@@ -323,13 +296,6 @@ public class KMKeymintDataStore implements KMUpgradable {
       (repository.getHeap())[start] = (byte) 0x00;
     }
     writeDataEntry(id, repository.getHeap(), start, (short) 1);
-  }
-
-  public void setDeviceLockTimestamp(byte[] buf, short start, short len) {
-    if (len != DEVICE_LOCK_TS_SIZE) {
-      KMException.throwIt(KMError.INVALID_INPUT_LENGTH);
-    }
-    writeDataEntry(DEVICE_LOCKED_TIME, buf, start, len);
   }
 
   public void clearDeviceBootStatus() {
@@ -364,10 +330,6 @@ public class KMKeymintDataStore implements KMUpgradable {
   public short getDeviceBootStatus(byte[] scratchpad, short offset) {
     scratchpad[offset] = 0;
     return readDataEntry(DEVICE_STATUS_FLAG, scratchpad, offset);
-  }
-
-  public void clearDeviceLockTimeStamp() {
-    clearDataEntry(DEVICE_LOCKED_TIME);
   }
 
   public void setOsPatch(byte[] buf, short start, short len) {
@@ -579,9 +541,9 @@ public class KMKeymintDataStore implements KMUpgradable {
       KMException.throwIt(KMError.INVALID_INPUT_LENGTH);
     }
     if (computedHmacKey == null) {
-      computedHmacKey = seProvider.createComputedHmacKey(computedHmacKey, keyData, offset, length);
+      computedHmacKey = seProvider.createKMHmacKey(computedHmacKey, keyData, offset, length);
     } else {
-      seProvider.createComputedHmacKey(computedHmacKey, keyData, offset, length);
+      seProvider.createKMHmacKey(computedHmacKey, keyData, offset, length);
     }
   }
 
@@ -748,20 +710,6 @@ public class KMKeymintDataStore implements KMUpgradable {
         JCSystem.commitTransaction();
         break;
     }
-  }
-
-  public void deleteAttestationIds() {
-    attIdBrand = null;
-    attIdDevice = null;
-    attIdProduct = null;
-    attIdSerial = null;
-    attIdImei = null;
-    attIdSecondImei = null;
-    attIdMeId = null;
-    attIdManufacturer = null;
-    attIdModel = null;
-    // Trigger garbage collection.
-    JCSystem.requestObjectDeletion();
   }
 
   public short getVerifiedBootHash(byte[] buffer, short start) {

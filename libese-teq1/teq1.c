@@ -599,7 +599,7 @@ ESE_API uint32_t teq1_transceive(struct EseInterface *ese,
     tx = &tx_frame[active];
 
     /* Clear the RX frame. */
-    ese_memset(&rx_frame, 0xff, sizeof(rx_frame));
+    memset(&rx_frame, 0xff, sizeof(rx_frame));
 
     /* -1 indicates a timeout or failure from hardware. */
     if (teq1_receive(ese, opts, opts->bwt * (float)state.wait_mult, &rx_frame) <
@@ -613,7 +613,7 @@ ESE_API uint32_t teq1_transceive(struct EseInterface *ese,
     state.wait_mult = 1;
 
     /* Clear the inactive frame header for use as |next_tx|. */
-    ese_memset(&tx_frame[!active].header, 0, sizeof(tx_frame[!active].header));
+    memset(&tx_frame[!active].header, 0, sizeof(tx_frame[!active].header));
 
     result = teq1_rules(&state, tx, &rx_frame, &tx_frame[!active]);
     ALOGV("[ %s ]", teq1_rule_result_to_name(result));
@@ -679,7 +679,7 @@ ESE_API uint32_t teq1_transceive(struct EseInterface *ese,
       state = init_state;
       TEQ1_INIT_CARD_STATE(state.card_state);
       /* Reset the active frame. */
-      ese_memset(tx, 0, sizeof(*tx));
+      memset(tx, 0, sizeof(*tx));
       /* Load initial I-block. */
       tx->header.PCB = I(0, 0);
       teq1_fill_info_block(&state, tx);

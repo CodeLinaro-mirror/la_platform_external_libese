@@ -118,10 +118,10 @@ TEST_F(EseInterfaceTest, EseTransceiveSendNothing) {
 TEST_F(EseInterfaceTest, EseTransceiveNoOps) {
   struct EseOperations dummy_ops = {
     .open = NULL,
-    .close = NULL,
-    .transceive = NULL,
-    .hw_transmit = NULL,
     .hw_receive = NULL,
+    .hw_transmit = NULL,
+    .transceive = NULL,
+    .close = NULL,
   };
   struct EseInterface dummy = {
     .ops = &dummy_ops

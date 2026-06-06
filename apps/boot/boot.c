@@ -145,7 +145,7 @@ ESE_API EseAppResult ese_boot_session_close(struct EseBootSession *session) {
   }
   /* Release the channel */
   uint8_t close_channel[sizeof(kManageChannelClose)];
-  ese_memcpy(close_channel, kManageChannelClose, sizeof(kManageChannelClose));
+  memcpy(close_channel, kManageChannelClose, sizeof(kManageChannelClose));
   close_channel[0] |= session->channel_id;
   close_channel[3] |= session->channel_id;
   rx_len = ese_transceive(session->ese, close_channel, sizeof(close_channel),

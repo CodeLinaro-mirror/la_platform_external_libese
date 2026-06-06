@@ -33,7 +33,6 @@ namespace km_utils = ::aidl::android::hardware::security::keymint::km_utils;
 using cppbor::EncodedItem;
 using cppbor::Uint;
 using ::keymaster::AuthorizationSet;
-using ::keymaster::dup_buffer;
 using ::keymaster::KeymasterBlob;
 using ::keymaster::KeymasterKeyBlob;
 using ::keymint::javacard::Instruction;
@@ -49,6 +48,7 @@ ScopedAStatus JavacardKeyMintDevice::defaultHwInfo(KeyMintHardwareInfo* info) {
 }
 
 ScopedAStatus JavacardKeyMintDevice::getHardwareInfo(KeyMintHardwareInfo* info) {
+    card_->initializeJavacard();
     auto [item, err] = card_->sendRequest(Instruction::INS_GET_HW_INFO_CMD);
     std::optional<string> optKeyMintName;
     std::optional<string> optKeyMintAuthorName;
@@ -64,7 +64,6 @@ ScopedAStatus JavacardKeyMintDevice::getHardwareInfo(KeyMintHardwareInfo* info) 
         LOG(INFO) << "Returning defaultHwInfo in getHardwareInfo.";
         return defaultHwInfo(info);
     }
-    card_->initializeJavacard();
     info->keyMintName = std::move(optKeyMintName.value());
     info->keyMintAuthorName = std::move(optKeyMintAuthorName.value());
     info->timestampTokenRequired = (optTsRequired.value() == 1);
@@ -163,11 +162,9 @@ ScopedAStatus JavacardKeyMintDevice::importWrappedKey(const vector<uint8_t>& wra
     std::vector<uint8_t> transitKey;
     std::vector<uint8_t> secureKey;
     std::vector<uint8_t> tag;
-    vector<KeyParameter> authList;
-    KeyFormat keyFormat;
     std::vector<uint8_t> wrappedKeyDescription;
-    keymaster_error_t errorCode = parseWrappedKey(wrappedKeyData, iv, transitKey, secureKey, tag,
-                                                  authList, keyFormat, wrappedKeyDescription);
+    keymaster_error_t errorCode =
+        parseWrappedKey(wrappedKeyData, iv, transitKey, secureKey, tag, wrappedKeyDescription);
     if (errorCode != KM_ERROR_OK) {
         LOG(ERROR) << "Error in parse wrapped key in importWrappedKey.";
         return km_utils::kmError2ScopedAStatus(errorCode);
@@ -182,7 +179,7 @@ ScopedAStatus JavacardKeyMintDevice::importWrappedKey(const vector<uint8_t>& wra
     }
     // Finish the import
     std::tie(item, errorCode) = sendFinishImportWrappedKeyCmd(
-        authList, keyFormat, secureKey, tag, iv, wrappedKeyDescription, passwordSid, biometricSid);
+        secureKey, tag, iv, wrappedKeyDescription, passwordSid, biometricSid);
     if (errorCode != KM_ERROR_OK) {
         LOG(ERROR) << "Error in send finish import wrapped key in importWrappedKey.";
         return km_utils::kmError2ScopedAStatus(errorCode);
@@ -215,13 +212,10 @@ JavacardKeyMintDevice::sendBeginImportWrappedKeyCmd(const std::vector<uint8_t>& 
 
 std::tuple<std::unique_ptr<Item>, keymaster_error_t>
 JavacardKeyMintDevice::sendFinishImportWrappedKeyCmd(
-    const vector<KeyParameter>& keyParams, KeyFormat keyFormat,
     const std::vector<uint8_t>& secureKey, const std::vector<uint8_t>& tag,
     const std::vector<uint8_t>& iv, const std::vector<uint8_t>& wrappedKeyDescription,
     int64_t passwordSid, int64_t biometricSid) {
     Array request;
-    cbor_.addKeyparameters(request, keyParams);
-    request.add(static_cast<uint64_t>(keyFormat));
     request.add(std::vector<uint8_t>(secureKey));
     request.add(std::vector<uint8_t>(tag));
     request.add(std::vector<uint8_t>(iv));
@@ -276,12 +270,7 @@ ScopedAStatus JavacardKeyMintDevice::deleteAllKeys() {
 }
 
 ScopedAStatus JavacardKeyMintDevice::destroyAttestationIds() {
-    auto [item, err] = card_->sendRequest(Instruction::INS_DESTROY_ATT_IDS_CMD);
-    if (err != KM_ERROR_OK) {
-        LOG(ERROR) << "Error in sending in destroyAttestationIds.";
-        return km_utils::kmError2ScopedAStatus(err);
-    }
-    return ScopedAStatus::ok();
+    return km_utils::kmError2ScopedAStatus(KM_ERROR_UNIMPLEMENTED);
 }
 
 ScopedAStatus JavacardKeyMintDevice::begin(KeyPurpose purpose, const std::vector<uint8_t>& keyBlob,
@@ -322,20 +311,9 @@ ScopedAStatus JavacardKeyMintDevice::begin(KeyPurpose purpose, const std::vector
 }
 
 ScopedAStatus
-JavacardKeyMintDevice::deviceLocked(bool passwordOnly,
-                                    const std::optional<TimeStampToken>& timestampToken) {
-    Array request;
-    int8_t password = 1;
-    if (!passwordOnly) {
-        password = 0;
-    }
-    request.add(Uint(password));
-    cbor_.addTimeStampToken(request, timestampToken.value_or(TimeStampToken()));
-    auto [item, err] = card_->sendRequest(Instruction::INS_DEVICE_LOCKED_CMD, request);
-    if (err != KM_ERROR_OK) {
-        return km_utils::kmError2ScopedAStatus(err);
-    }
-    return ScopedAStatus::ok();
+JavacardKeyMintDevice::deviceLocked(bool /*passwordOnly*/,
+                                    const std::optional<TimeStampToken>& /*timestampToken*/) {
+    return km_utils::kmError2ScopedAStatus(KM_ERROR_UNIMPLEMENTED);
 }
 
 ScopedAStatus JavacardKeyMintDevice::earlyBootEnded() {
@@ -374,7 +352,6 @@ keymaster_error_t
 JavacardKeyMintDevice::parseWrappedKey(const vector<uint8_t>& wrappedKeyData,
                                        std::vector<uint8_t>& iv, std::vector<uint8_t>& transitKey,
                                        std::vector<uint8_t>& secureKey, std::vector<uint8_t>& tag,
-                                       vector<KeyParameter>& authList, KeyFormat& keyFormat,
                                        std::vector<uint8_t>& wrappedKeyDescription) {
     KeymasterBlob kmIv;
     KeymasterKeyBlob kmTransitKey;
@@ -384,9 +361,7 @@ JavacardKeyMintDevice::parseWrappedKey(const vector<uint8_t>& wrappedKeyData,
     keymaster_key_format_t kmKeyFormat;
     KeymasterBlob kmWrappedKeyDescription;
 
-    size_t keyDataLen = wrappedKeyData.size();
-    uint8_t* keyData = dup_buffer(wrappedKeyData.data(), keyDataLen);
-    keymaster_key_blob_t keyMaterial = {keyData, keyDataLen};
+    keymaster_key_blob_t keyMaterial = {wrappedKeyData.data(), wrappedKeyData.size()};
     keymaster_error_t error =
         parse_wrapped_key(KeymasterKeyBlob(keyMaterial), &kmIv, &kmTransitKey, &kmSecureKey, &kmTag,
                           &authSet, &kmKeyFormat, &kmWrappedKeyDescription);
@@ -398,8 +373,6 @@ JavacardKeyMintDevice::parseWrappedKey(const vector<uint8_t>& wrappedKeyData,
     transitKey = km_utils::kmBlob2vector(kmTransitKey);
     secureKey = km_utils::kmBlob2vector(kmSecureKey);
     tag = km_utils::kmBlob2vector(kmTag);
-    authList = km_utils::kmParamSet2Aidl(authSet);
-    keyFormat = static_cast<KeyFormat>(kmKeyFormat);
     wrappedKeyDescription = km_utils::kmBlob2vector(kmWrappedKeyDescription);
     return KM_ERROR_OK;
 }
@@ -417,8 +390,8 @@ ScopedAStatus JavacardKeyMintDevice::getRootOfTrustChallenge(array<uint8_t, 16>*
         return km_utils::kmError2ScopedAStatus(err);
     }
     auto optChallenge = cbor_.getByteArrayVec(item, 1);
-    if (!optChallenge) {
-        LOG(ERROR) << "Error in sending in upgradeKey.";
+    if (!optChallenge || optChallenge->size() != 16) {
+        LOG(ERROR) << "Root Of Trust challenge size is not 16 bytes.";
         return km_utils::kmError2ScopedAStatus(KM_ERROR_UNKNOWN_ERROR);
     }
     std::move(optChallenge->begin(), optChallenge->begin() + 16, challenge->begin());

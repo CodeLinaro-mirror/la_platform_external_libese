@@ -78,6 +78,10 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     0x63, 0x6F, 0x6E, 0x66, 0x69, 0x72, 0x6D, 0x61, 0x74, 0x69, 0x6F, 0x6E, 0x20, 0x74, 0x6F, 0x6B,
     0x65, 0x6E
   };
+  // The uniqueIdCkdfLabel "UniqueIdContext" in hex.
+  public static final byte[] uniqueIdCkdfCtx = {
+    0x55, 0x6e, 0x69, 0x71, 0x75, 0x65, 0x49, 0x64, 0x43, 0x6f, 0x6e, 0x74, 0x65, 0x78, 0x74
+  };
   // The maximum buffer size for the encoded COSE structures.
   public static final short MAX_COSE_BUF_SIZE = (short) 512;
   // Maximum allowed buffer size for to encode the key parameters
@@ -209,6 +213,8 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
   private static final byte MIN_GCM_TAG_LENGTH_BITS = (short) 96;
   // The maximum bits in length for AES-GCM tag.
   private static final short MAX_GCM_TAG_LENGTH_BITS = (short) 128;
+  // The maximum size of derived unique id hmac key.
+  private static final short UNIQUE_ID_HMAC_KEY_SIZE = 32;
   // Subject is a fixed field with only CN= Android Keystore Key - same for all the keys
   private static final byte[] defaultSubject = {
     0x30, 0x1F, 0x31, 0x1D, 0x30, 0x1B, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x14, 0x41, 0x6e, 0x64,
@@ -323,6 +329,8 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
   protected static KMOperationState[] opTable;
   // Instance of KMKeymintDataStore which helps to store and retrieve the data.
   protected static KMKeymintDataStore kmDataStore;
+  // Stores the derived unique id hmac key
+  protected static KMKey uniqueIdHmacKey;
 
   // Short array used to store the temporary results.
   protected static short[] tmpVariables;
@@ -363,6 +371,7 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
       // For keyMint 3.0 and above installation, set ignore second Imei flag to false.
       kmDataStore.ignoreSecondImei = false;
       kmDataStore.createMasterKey(MASTER_KEY_SIZE);
+      initializeUniqueIdKey();
     }
     // initialize default values
     initHmacNonceAndSeed();
@@ -476,7 +485,7 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         KMByteBlob.cast(attAppId).getStartOff(),
         KMByteBlob.cast(attAppId).length(),
         resetAfterRotation,
-        kmDataStore.getMasterKey());
+        uniqueIdHmacKey);
   }
 
   private static void validateRSAKey(byte[] scratchPad) {
@@ -1118,6 +1127,26 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     kmDataStore.initHmacNonce(repository.getHeap(), nonce, KMKeymintDataStore.HMAC_SEED_NONCE_SIZE);
   }
 
+  protected void initializeUniqueIdKey() {
+    short index = repository.alloc(UNIQUE_ID_HMAC_KEY_SIZE);
+    byte[] heap = repository.getHeap();
+    Util.arrayFillNonAtomic(heap, index, UNIQUE_ID_HMAC_KEY_SIZE, (byte) 0);
+
+    short len =
+        seProvider.hmacKDF(
+            kmDataStore.getMasterKey(),
+            uniqueIdCkdfCtx,
+            (short) 0,
+            (short) uniqueIdCkdfCtx.length,
+            heap,
+            index);
+    if (len != UNIQUE_ID_HMAC_KEY_SIZE) {
+      KMException.throwIt(KMError.UNKNOWN_ERROR);
+    }
+    uniqueIdHmacKey =
+        seProvider.createKMHmacKey(uniqueIdHmacKey, heap, index, UNIQUE_ID_HMAC_KEY_SIZE);
+  }
+
   private void releaseAllOperations() {
     short index = 0;
     while (index < MAX_OPERATIONS_COUNT) {
@@ -1290,9 +1319,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         case INS_FINISH_IMPORT_WRAPPED_KEY_CMD:
           processFinishImportWrappedKeyCmd(apdu);
           break;
-        case INS_EXPORT_KEY_CMD:
-          processExportKeyCmd(apdu);
-          break;
         case INS_UPGRADE_KEY_CMD:
           processUpgradeKeyCmd(apdu);
           break;
@@ -1307,12 +1333,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
           break;
         case INS_COMPUTE_SHARED_HMAC_CMD:
           processComputeSharedHmacCmd(apdu);
-          break;
-        case INS_DESTROY_ATT_IDS_CMD:
-          processDestroyAttIdsCmd(apdu);
-          break;
-        case INS_VERIFY_AUTHORIZATION_CMD:
-          processVerifyAuthorizationCmd(apdu);
           break;
         case INS_GET_HMAC_SHARING_PARAM_CMD:
           processGetHmacSharingParamCmd(apdu);
@@ -1335,9 +1355,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         case INS_ABORT_OPERATION_CMD:
           processAbortOperationCmd(apdu);
           break;
-        case INS_DEVICE_LOCKED_CMD:
-          processDeviceLockedCmd(apdu);
-          break;
         case INS_EARLY_BOOT_ENDED_CMD:
           processEarlyBootEndedCmd(apdu);
           break;
@@ -1358,6 +1375,10 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
           processGetRootOfTrustChallenge(apdu);
           break;
         case INS_GET_ROT_DATA_CMD:
+        case INS_DEVICE_LOCKED_CMD:
+        case INS_DESTROY_ATT_IDS_CMD:
+        case INS_EXPORT_KEY_CMD:
+        case INS_VERIFY_AUTHORIZATION_CMD:
           sendResponse(apdu, KMError.UNIMPLEMENTED);
           break;
         case INS_SEND_ROT_DATA_CMD:
@@ -1574,40 +1595,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     sendResponse(apdu, KMError.OK);
   }
 
-  private short deviceLockedCmd(APDU apdu) {
-    short cmd = KMArray.instance((short) 2);
-    short ptr = KMVerificationToken.exp();
-    // passwordOnly
-    KMArray.cast(cmd).add((short) 0, KMInteger.exp());
-    // verification token
-    KMArray.cast(cmd).add((short) 1, ptr);
-    return receiveIncoming(apdu, cmd);
-  }
-
-  private void processDeviceLockedCmd(APDU apdu) {
-    short cmd = deviceLockedCmd(apdu);
-    byte[] scratchPad = apdu.getBuffer();
-    short passwordOnly = KMArray.cast(cmd).get((short) 0);
-    short verToken = KMArray.cast(cmd).get((short) 1);
-    passwordOnly = KMInteger.cast(passwordOnly).getByte();
-    validateVerificationToken(verToken, scratchPad);
-    short verTime = KMVerificationToken.cast(verToken).getTimestamp();
-    short lastDeviceLockedTime;
-    try {
-      lastDeviceLockedTime = kmDataStore.getDeviceTimeStamp();
-    } catch (KMException e) {
-      lastDeviceLockedTime = KMInteger.uint_8((byte) 0);
-    }
-    if (KMInteger.compare(verTime, lastDeviceLockedTime) > 0) {
-      Util.arrayFillNonAtomic(scratchPad, (short) 0, KMInteger.UINT_64, (byte) 0);
-      KMInteger.cast(verTime).getValue(scratchPad, (short) 0, KMInteger.UINT_64);
-      kmDataStore.setDeviceLock(true);
-      kmDataStore.setDeviceLockPasswordOnly(passwordOnly == 0x01);
-      kmDataStore.setDeviceLockTimestamp(scratchPad, (short) 0, KMInteger.UINT_64);
-    }
-    sendResponse(apdu, KMError.OK);
-  }
-
   private void resetWrappingKey() {
     if (!isValidWrappingKey()) {
       return;
@@ -1716,7 +1703,7 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     short respPtr = KMArray.instance((short) 6);
     KMArray resp = KMArray.cast(respPtr);
     resp.add((short) 0, KMInteger.uint_16(KMError.OK));
-    resp.add((short) 1, KMInteger.uint_16(getPackageVersion()));
+    resp.add((short) 1, KMInteger.uint_16(halVersion()));
     resp.add((short) 2, KMEnum.instance(KMType.HARDWARE_TYPE, KMType.STRONGBOX));
     resp.add(
         (short) 3,
@@ -1768,10 +1755,10 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         || KMByteBlob.cast(data[APP_DATA]).length() > KMByteTag.MAX_APP_ID_APP_DATA_SIZE) {
       ISOException.throwIt(ISO7816.SW_DATA_INVALID);
     }
-    if (!KMByteBlob.cast(data[APP_ID]).isValid()) {
+    if (KMByteBlob.cast(data[APP_ID]).isEmpty()) {
       data[APP_ID] = KMType.INVALID_VALUE;
     }
-    if (!KMByteBlob.cast(data[APP_DATA]).isValid()) {
+    if (KMByteBlob.cast(data[APP_DATA]).isEmpty()) {
       data[APP_DATA] = KMType.INVALID_VALUE;
     }
     // Check if key requires upgrade. The KeyBlob is parsed inside isKeyUpgradeRequired
@@ -1806,6 +1793,7 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     // This function is triggered when a factory reset event occurs.
     // Regenerate the master key to render all keys unusable.
     kmDataStore.regenerateMasterKey();
+    initializeUniqueIdKey();
     // Send ok
     sendResponse(apdu, KMError.OK);
   }
@@ -2099,10 +2087,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     sendOutgoing(apdu, resp);
   }
 
-  private void processExportKeyCmd(APDU apdu) {
-    sendResponse(apdu, KMError.UNIMPLEMENTED);
-  }
-
   private void processWrappingKeyBlob(short keyBlob, short wrapParams, byte[] scratchPad) {
     // Read App Id and App Data if any from un wrapping key params
     data[APP_ID] = getApplicationId(wrapParams);
@@ -2244,32 +2228,26 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
   }
 
   private short finishImportWrappedKeyCmd(APDU apdu) {
-    short cmd = KMArray.instance((short) 8);
-    short params = KMKeyParameters.expAny();
-    KMArray.cast(cmd).add((short) 0, params); // Key Params of wrapped key
-    KMArray.cast(cmd).add((short) 1, KMEnum.instance(KMType.KEY_FORMAT)); // Key Format
-    KMArray.cast(cmd).add((short) 2, KMByteBlob.exp()); // Wrapped Import Key Blob
-    KMArray.cast(cmd).add((short) 3, KMByteBlob.exp()); // Auth Tag
-    KMArray.cast(cmd).add((short) 4, KMByteBlob.exp()); // IV - Nonce
-    KMArray.cast(cmd).add((short) 5, KMByteBlob.exp()); // Wrapped Key ASSOCIATED AUTH DATA
-    KMArray.cast(cmd).add((short) 6, KMInteger.exp()); // Password Sid
-    KMArray.cast(cmd).add((short) 7, KMInteger.exp()); // Biometric Sid
+    short cmd = KMArray.instance((short) 6);
+    KMArray.cast(cmd).add((short) 0, KMByteBlob.exp()); // Wrapped Import Key Blob
+    KMArray.cast(cmd).add((short) 1, KMByteBlob.exp()); // Auth Tag
+    KMArray.cast(cmd).add((short) 2, KMByteBlob.exp()); // IV - Nonce
+    KMArray.cast(cmd).add((short) 3, KMByteBlob.exp()); // Wrapped Key ASSOCIATED AUTH DATA
+    KMArray.cast(cmd).add((short) 4, KMInteger.exp()); // Password Sid
+    KMArray.cast(cmd).add((short) 5, KMInteger.exp()); // Biometric Sid
     return receiveIncoming(apdu, cmd);
   }
 
-  // TODO remove cmd later on
   private void processFinishImportWrappedKeyCmd(APDU apdu) {
     short cmd = finishImportWrappedKeyCmd(apdu);
-    short keyParameters = KMArray.cast(cmd).get((short) 0);
-    short keyFmt = KMArray.cast(cmd).get((short) 1);
-    keyFmt = KMEnum.cast(keyFmt).getVal();
-    validateImportKey(keyParameters, keyFmt);
     byte[] scratchPad = apdu.getBuffer();
     // Step 4 - AES-GCM decrypt the wrapped key
-    data[INPUT_DATA] = KMArray.cast(cmd).get((short) 2);
-    data[AUTH_TAG] = KMArray.cast(cmd).get((short) 3);
-    data[NONCE] = KMArray.cast(cmd).get((short) 4);
-    data[AUTH_DATA] = KMArray.cast(cmd).get((short) 5);
+    data[INPUT_DATA] = KMArray.cast(cmd).get((short) 0);
+    data[AUTH_TAG] = KMArray.cast(cmd).get((short) 1);
+    data[NONCE] = KMArray.cast(cmd).get((short) 2);
+    data[AUTH_DATA] = KMArray.cast(cmd).get((short) 3);
+    short passwordSid = KMArray.cast(cmd).get((short) 4);
+    short biometricSid = KMArray.cast(cmd).get((short) 5);
 
     if (!isValidWrappingKey()) {
       KMException.throwIt(KMError.UNKNOWN_ERROR);
@@ -2278,9 +2256,16 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         aesGCMDecrypt(
             getWrappingKey(), data[INPUT_DATA], data[NONCE], data[AUTH_DATA], data[AUTH_TAG]);
     resetWrappingKey();
+    KMAsn1Parser asn1Decoder = KMAsn1Parser.instance();
+    // Parse and extract the key format value from the ASN1 DER encoded KeyDescription
+    short keyFmt = asn1Decoder.keyFormatFromKeyDescription(data[AUTH_DATA]);
+    // Parse and extract the KeyParameters from the ASN1 DER encoded KeyDescription. In addition,
+    // replaces the USER_SECURE_ID with either passwordSid or biometricSid.
+    data[KEY_PARAMETERS] =
+        asn1Decoder.parseAndUpdateAuthorizationList(
+            data[AUTH_DATA], scratchPad, (short) 0, passwordSid, biometricSid);
     // Step 5 - Import decrypted key
     data[ORIGIN] = KMType.SECURELY_IMPORTED;
-    data[KEY_PARAMETERS] = keyParameters;
     // create key blob array
     importKey(apdu, keyFmt, scratchPad);
   }
@@ -2553,15 +2538,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     }
   }
 
-  private void processDestroyAttIdsCmd(APDU apdu) {
-    kmDataStore.deleteAttestationIds();
-    sendResponse(apdu, KMError.OK);
-  }
-
-  private void processVerifyAuthorizationCmd(APDU apdu) {
-    sendResponse(apdu, KMError.UNIMPLEMENTED);
-  }
-
   private short abortOperationCmd(APDU apdu) {
     short cmd = KMArray.instance((short) 1);
     KMArray.cast(cmd).add((short) 0, KMInteger.exp());
@@ -2679,13 +2655,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
       blockSize = DES_BLOCK_SIZE;
     }
 
-    if (op.getPurpose() == KMType.DECRYPT
-        && len > 0
-        && (op.getBlockMode() == KMType.ECB || op.getBlockMode() == KMType.CBC)
-        && ((short) (len % blockSize) != 0)) {
-      KMException.throwIt(KMError.INVALID_INPUT_LENGTH);
-    }
-
     if (op.getBlockMode() == KMType.GCM) {
       if (op.getPurpose() == KMType.DECRYPT && (len < (short) (op.getMacLength() / 8))) {
         KMException.throwIt(KMError.INVALID_INPUT_LENGTH);
@@ -2727,7 +2696,7 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
         }
       }
     }
-    KMByteBlob.cast(data[OUTPUT_DATA]).setLength(len);
+    KMByteBlob.cast(data[OUTPUT_DATA]).reduceLength(len);
   }
 
   private void finishKeyAgreementOperation(KMOperationState op, byte[] scratchPad) {
@@ -2942,39 +2911,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     }
   }
 
-  private void authorizeDeviceUnlock(byte[] scratchPad) {
-    // If device is locked and key characteristics requires unlocked device then check whether
-    // HW auth token has correct timestamp.
-    short ptr =
-        KMKeyParameters.findTag(
-            KMType.BOOL_TAG, KMType.UNLOCKED_DEVICE_REQUIRED, data[HW_PARAMETERS]);
-
-    if (ptr != KMType.INVALID_VALUE && kmDataStore.getDeviceLock()) {
-      if (data[HW_TOKEN] == KMType.INVALID_VALUE) {
-        KMException.throwIt(KMError.DEVICE_LOCKED);
-      }
-      ptr = KMHardwareAuthToken.cast(data[HW_TOKEN]).getTimestamp();
-      // Check if the current auth time stamp is greater than device locked time stamp
-      short ts = kmDataStore.getDeviceTimeStamp();
-      if (KMInteger.compare(ptr, ts) <= 0) {
-        KMException.throwIt(KMError.DEVICE_LOCKED);
-      }
-      // Now check if the device unlock requires password only authentication and whether
-      // auth token is generated through password authentication or not.
-      scratchPad[0] = KMType.PASSWORD;
-      short authTypeLen = 1;
-      if (kmDataStore.getDeviceLockPasswordOnly()) {
-        if (!hwAuthTypeMatches(scratchPad, (short) 0, authTypeLen, scratchPad, authTypeLen)) {
-          KMException.throwIt(KMError.DEVICE_LOCKED);
-        }
-      }
-      // Unlock the device
-      // repository.deviceLockedFlag = false;
-      kmDataStore.setDeviceLock(false);
-      kmDataStore.clearDeviceLockTimeStamp();
-    }
-  }
-
   private boolean verifyVerificationTokenMacInBigEndian(short verToken, byte[] scratchPad) {
     // concatenation length will be 37 + length of verified parameters list - which
     // is typically empty
@@ -3114,7 +3050,7 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
       }
       // Adjust the Output data if it is not equal to input data.
       // This happens in case of JCardSim provider.
-      KMByteBlob.cast(data[OUTPUT_DATA]).setLength(len);
+      KMByteBlob.cast(data[OUTPUT_DATA]).reduceLength(len);
     }
 
     if (data[OUTPUT_DATA] == KMType.INVALID_VALUE) {
@@ -3583,7 +3519,6 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
       data[HW_TOKEN] = KMType.INVALID_VALUE;
     }
     authorizeUserSecureIdAuthTimeout(op, scratchPad);
-    authorizeDeviceUnlock(scratchPad);
     authorizeKeyUsageForCount(scratchPad);
 
     KMTag.assertAbsence(
