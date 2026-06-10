@@ -24,11 +24,13 @@
 #include <vector>
 
 #include <android-base/logging.h>
+#include <android-base/scopeguard.h>
 
 namespace keymint::javacard {
 
-constexpr uint8_t KEYMINT_APPLET_AID[] = {0xA0, 0x00, 0x00, 0x00, 0x62, 0x03,
-                                          0x02, 0x0C, 0x01, 0x01, 0x01};
+const std::vector<uint8_t> KEYMINT_APPLET_AID = {0xA0, 0x00, 0x00, 0x00, 0x62, 0x03,
+                                                 0x02, 0x0C, 0x01, 0x01, 0x01};
+
 std::string const ESE_READER_PREFIX = "eSE";
 constexpr const char omapiServiceName[] = "android.se.omapi.ISecureElementService/default";
 
@@ -38,6 +40,16 @@ keymaster_error_t OmapiTransport::initialize() {
 
     LOG(DEBUG) << "Initialize the secure element connection";
 
+    // Always start with a clean state.
+    closeConnection();
+
+    bool success = false;
+    auto cleanupGuard = android::base::make_scope_guard([this, &success] {
+        if (!success) {
+            closeConnection();
+        }
+    });
+
     // Get OMAPI vendor stable service handler
     ::ndk::SpAIBinder ks2Binder(AServiceManager_checkService(omapiServiceName));
     omapiSeService = aidl::android::se::omapi::ISecureElementService::fromBinder(ks2Binder);
@@ -45,12 +57,6 @@ keymaster_error_t OmapiTransport::initialize() {
     if (omapiSeService == nullptr) {
         LOG(ERROR) << "Failed to start omapiSeService null";
         return static_cast<keymaster_error_t>(KM_ERROR_HARDWARE_NOT_YET_AVAILABLE);
-    }
-
-    int size = sizeof(KEYMINT_APPLET_AID) / sizeof(KEYMINT_APPLET_AID[0]);
-    // reset readers, clear readers if already existing
-    if (mVSReaders.size() > 0) {
-        closeConnection();
     }
 
     std::vector<std::string> readers = {};
@@ -94,13 +100,11 @@ keymaster_error_t OmapiTransport::initialize() {
     bool isSecureElementPresent = false;
     auto res = eSEReader->isSecureElementPresent(&isSecureElementPresent);
     if (!res.isOk()) {
-        eSEReader = nullptr;
         LOG(ERROR) << "isSecureElementPresent error: " << res.getMessage();
         return static_cast<keymaster_error_t>(KM_ERROR_HARDWARE_TYPE_UNAVAILABLE);
     }
     if (!isSecureElementPresent) {
         LOG(ERROR) << "secure element not found";
-        eSEReader = nullptr;
         return static_cast<keymaster_error_t>(KM_ERROR_HARDWARE_TYPE_UNAVAILABLE);
     }
 
@@ -114,9 +118,8 @@ keymaster_error_t OmapiTransport::initialize() {
         return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
     }
 
-    std::vector<uint8_t> aid(KEYMINT_APPLET_AID, KEYMINT_APPLET_AID + size);
     auto mSEListener = ndk::SharedRefBase::make<SEListener>();
-    status = session->openLogicalChannel(aid, 0x00, mSEListener, &channel);
+    status = session->openLogicalChannel(KEYMINT_APPLET_AID, 0x00, mSEListener, &channel);
     if (!status.isOk()) {
         LOG(ERROR) << "openLogicalChannel error: " << status.getMessage();
         return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
@@ -126,6 +129,7 @@ keymaster_error_t OmapiTransport::initialize() {
         return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
     }
 
+    success = true;  // this is used in the scope guard
     return KM_ERROR_OK;
 }
 
@@ -133,7 +137,7 @@ bool OmapiTransport::internalTransmitApdu(
     std::shared_ptr<aidl::android::se::omapi::ISecureElementReader> reader,
     std::vector<uint8_t> apdu, std::vector<uint8_t>& transmitResponse) {
 
-    LOG(DEBUG) << "internalTransmitApdu: trasmitting data to secure element";
+    LOG(DEBUG) << "internalTransmitApdu: transmitting data to secure element";
     if (reader == nullptr) {
         LOG(ERROR) << "eSE reader is null";
         return false;
@@ -169,11 +173,9 @@ bool OmapiTransport::internalTransmitApdu(
         }
     }
 
-    int size = sizeof(KEYMINT_APPLET_AID) / sizeof(KEYMINT_APPLET_AID[0]);
-    std::vector<uint8_t> aid(KEYMINT_APPLET_AID, KEYMINT_APPLET_AID + size);
     if (result) {
         auto mSEListener = ndk::SharedRefBase::make<SEListener>();
-        res = session->openLogicalChannel(aid, 0x00, mSEListener, &channel);
+        res = session->openLogicalChannel(KEYMINT_APPLET_AID, 0x00, mSEListener, &channel);
         if (!res.isOk()) {
             LOG(ERROR) << "openLogicalChannel error: " << res.getMessage();
             return false;
@@ -200,7 +202,7 @@ bool OmapiTransport::internalTransmitApdu(
 
     res = channel->transmit(apdu, &transmitResponse);
 
-    LOG(INFO) << "STATUS OF TRNSMIT: " << res.getExceptionCode()
+    LOG(INFO) << "STATUS OF TRANSMIT: " << res.getExceptionCode()
               << " Message: " << res.getMessage();
     if (!res.isOk()) {
         LOG(ERROR) << "transmit error: " << res.getMessage();
@@ -223,26 +225,21 @@ keymaster_error_t OmapiTransport::sendData(const vector<uint8_t>& inData, vector
 
     if (!isConnected()) {
         // Try to initialize connection to eSE
-        LOG(INFO) << "Failed to send data, try to initialize connection SE connection";
-        auto res = initialize();
-        if (res != KM_ERROR_OK) {
-            LOG(ERROR) << "Failed to send data, initialization not completed";
-            closeConnection();
-            return res;
+        LOG(INFO) << "Failed to send data, try to initialize SE connection";
+        auto err = initialize();
+        if (err != KM_ERROR_OK) {
+            LOG(ERROR) << "Failed to send data, initialization not completed: " << err;
+            return err;
         }
     }
 
-    if (eSEReader != nullptr) {
-        LOG(DEBUG) << "Sending apdu data to secure element: " << ESE_READER_PREFIX;
-        if (internalTransmitApdu(eSEReader, inData, output)) {
-            return KM_ERROR_OK;
-        } else {
-            return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
-        }
-    } else {
-        LOG(ERROR) << "secure element reader " << ESE_READER_PREFIX << " not found";
-        return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
+    LOG(DEBUG) << "Sending apdu data to secure element: " << ESE_READER_PREFIX;
+    if (internalTransmitApdu(eSEReader, inData, output)) {
+        return KM_ERROR_OK;
     }
+
+    LOG(ERROR) << "Failed to send data: " << KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
+    return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
 }
 
 keymaster_error_t OmapiTransport::closeConnection() {
@@ -252,11 +249,18 @@ keymaster_error_t OmapiTransport::closeConnection() {
             for (const auto& [name, reader] : mVSReaders) {
                 reader->closeSessions();
             }
-            mVSReaders.clear();
         }
     }
-    if (channel != nullptr) channel->close();
-    if (session != nullptr) session->close();
+    mVSReaders.clear();
+    eSEReader = nullptr;
+    if (channel != nullptr) {
+        channel->close();
+        channel = nullptr;
+    }
+    if (session != nullptr) {
+        session->close();
+        session = nullptr;
+    }
     return KM_ERROR_OK;
 }
 
