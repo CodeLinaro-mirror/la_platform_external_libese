@@ -24,7 +24,7 @@ public class KM4Applet extends KMAndroidSEApplet {
   // MSB byte is for Major version and LSB byte is for Minor version.
   private static final short KM_APPLET_PACKAGE_VERSION = 0x0500;
   // This is the P1P2 constant of the APDU command header.
-  private static final short P1P2 = (short) 0x7000;
+  public static final short P1P2 = (short) 0x7000;
 
   private static final short KM_VERSION = 400;
   private static final short ATTEST_VERSION = 400;
@@ -32,7 +32,6 @@ public class KM4Applet extends KMAndroidSEApplet {
   protected KM4Applet() {
     super(KMSEProviderFactory.createInstance());
   }
-
 
   /**
    * Installs this applet.

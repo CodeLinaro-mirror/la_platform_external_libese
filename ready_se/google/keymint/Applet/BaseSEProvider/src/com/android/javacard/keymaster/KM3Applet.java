@@ -20,7 +20,7 @@ public class KM3Applet extends KMAndroidSEApplet {
   private static final short KM_VERSION = 300;
   private static final short ATTEST_VERSION = 300;
   // This is the P1P2 constant of the APDU command header.
-  private static final short P1P2 = (short) 0x6000;
+  public static final short P1P2 = (short) 0x6000;
 
   protected KM3Applet() {
     super(KMSEProviderFactory.createInstance());
