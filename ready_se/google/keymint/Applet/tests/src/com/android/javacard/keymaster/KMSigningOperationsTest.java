@@ -149,8 +149,7 @@ public class KMSigningOperationsTest extends KMBaseFunctionalTest {
         assertTrue("Signature verification failed for: " + algorithm, verified);
     }
 
-    @Test
-    public void testSigningEcSuccess() throws Exception {
+    private void runSigningEcSuccess() throws Exception {
         KMKeyParametersBuilder builder =
                 new KMKeyParametersBuilder()
                         .digest(new byte[] {KMType.DIGEST_NONE, KMType.SHA2_256})
@@ -195,6 +194,25 @@ public class KMSigningOperationsTest extends KMBaseFunctionalTest {
                             (short) payload.length);
 
             assertLocalEcVerification(digest, publicKey, payload, finishResult.output);
+        }
+    }
+
+    @Test
+    public void testSigningEcSuccess() throws Exception {
+        runSigningEcSuccess();
+    }
+
+    @Test
+    public void testSigningEcSuccessLoop() throws Exception {
+        // The test is executed in a loop to ensure that signing and verification work
+        // reliably even when the generated EC P-256 private key has leading zeros (which
+        // is mathematically expected to occur with ~1/256 probability, resulting in a
+        // 31-byte representation). This ensures we catch regressions where JCardSimulator
+        // fails to pad the key to 32 bytes.
+        // We use 500 iterations to achieve a ~85.8% probability of triggering at least
+        // one 31-byte key during the test run.
+        for (int i = 0; i < 500; i++) {
+            runSigningEcSuccess();
         }
     }
 
