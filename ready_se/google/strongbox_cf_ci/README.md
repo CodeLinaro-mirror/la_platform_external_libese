@@ -60,16 +60,15 @@ The simulation setup involves the following components:
         `external/libese/ready_se/google/keymint/HAL/apex/Android.bp`).
     *   Implements KeyMint 3.0 (currently enabled) and 4.0 specifications.
     *   Uses OMAPI transport layer to communicate with the SecureElement HAL.
-2.  **OMAPI Service** (`packages/apps/SecureElement/`)
-    *   Provides the vendor-stable OMAPI service.
-    *   Enabled on Cuttlefish via overlay resource:
-        `device/google/cuttlefish/shared/omapi/overlay/packages/apps/SecureElement/res/values/config.xml`
-        (`secure_element_vintf_enabled` set to `true`).
+2.  **OMAPI Service** (Native Rust Daemon: `system/secure_element/omapi`)
+    *   Provides the native OMAPI service daemon (`omapi`).
+    *   By default, internal Cuttlefish targets (e.g., `cf_x86_64_*`) enable
+        Native OMAPI.
     *   Configured via
         `device/google/cuttlefish/shared/omapi/device_secure_element_service.mk`.
     *   Uses UUID mapping defined in
         `device/google/cuttlefish/shared/omapi/hal_uuid_map_config.xml`.
-    *   *(Note: This section will be updated once Native OMAPI is enabled).*
+    *   Enabled via property `persist.sys.secure_element.backend=rust`.
 3.  **SecureElement HAL**
     (`device/google/cuttlefish/guest/hals/secure_element/`)
     *   Modularized as an APEX package:
@@ -227,12 +226,12 @@ java_test_host {
 ### 4. Enable the Modules in Cuttlefish Build
 
 To ensure the newly defined modules are compiled and packaged into your
-Cuttlefish build, add them to your target's product makefile (for example,
-`device/google/cuttlefish/shared/phone/device_vendor.mk` or equivalent inherited
-makefile):
+Cuttlefish build, follow these steps to configure your target's product makefile
+(for example, `device/google/cuttlefish/shared/phone/device_vendor.mk` or
+equivalent inherited makefile):
 
 ```makefile
-# Enable OMAPI (required for Strongbox <-> SecureElement communication)
+# Enable Native OMAPI (required for Strongbox <-> SecureElement communication)
 $(call inherit-product, device/google/cuttlefish/shared/omapi/device_secure_element_service.mk)
 
 # Include host simulator helper
@@ -244,6 +243,18 @@ PRODUCT_PACKAGES += \
     com.android.hardware.strongbox \
     com.android.hardware.secure_element_jcardsim
 ```
+
+#### How to Switch Back to Java OMAPI (for testing):
+
+If you need to switch back to the legacy Java-based OMAPI for testing:
+
+1.  Revert the property changes:
+    *   Remove `persist.sys.secure_element.backend=rust` (or set it to `java`).
+2.  Restore the legacy Java OMAPI configurations (overlay, VINTF manifest, and
+    compatibility matrix) that were removed from
+    `device/google/cuttlefish/shared/omapi/` (refer to commit `8f85336b6` to
+    restore them). This will also revert `device_secure_element_service.mk` to
+    its Java configuration.
 
 ## Build Targets
 
