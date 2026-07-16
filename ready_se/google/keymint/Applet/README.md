@@ -138,7 +138,10 @@ execution:
     `rkp.process()`. This isolated execution engine bypasses standard key
     characteristics, strictly forcing Elliptic Curve P-256 key generation and
     sealing public keys into CBOR Object Signing (`COSE_Mac0`) containers to
-    ensure uncompromised factory root attestation.
+    ensure uncompromised factory root attestation. For a deep-dive into the
+    multi-APDU protocol and memory management used during CSR generation, see
+    the
+    [RKP StrongBox Technical Specification](rkp_strongbox_technical_spec.md).
 
 ## Build & Hardware Support
 
