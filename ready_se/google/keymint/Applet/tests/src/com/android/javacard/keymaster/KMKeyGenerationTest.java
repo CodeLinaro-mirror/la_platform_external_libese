@@ -286,4 +286,21 @@ public final class KMKeyGenerationTest extends KMBaseFunctionalTest {
                 (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(attCertBytes));
         attCert.verify(cert.getPublicKey());
     }
+
+    @Test
+    public void testGenerateKey_cryptoExceptionInGeneration() {
+        // Configure mock provider to fail AES key creation
+        mMockProvider.setForceAesKeyCreationFail(true);
+
+        short keyParams =
+                new KMKeyParametersBuilder()
+                        .algorithm(KMType.AES)
+                        .purpose(new byte[] {KMType.ENCRYPT})
+                        .keySize((short) 128)
+                        .blockMode(new byte[] {KMType.ECB})
+                        .build();
+
+        short err = generateKeyError(keyParams);
+        assertEquals(KMError.UNKNOWN_ERROR, err);
+    }
 }

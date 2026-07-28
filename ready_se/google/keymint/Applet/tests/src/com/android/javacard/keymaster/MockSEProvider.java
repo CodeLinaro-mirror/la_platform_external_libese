@@ -18,6 +18,8 @@ package com.android.javacard.keymaster;
 
 import com.android.javacard.seprovider.KMJCardSimulator;
 
+import javacard.security.CryptoException;
+
 /**
  * A mock implementation of {@link KMSEProvider} that delegates to {@link KMJCardSimulator} by
  * default. Tests can inherit from this or configure it to simulate failures.
@@ -27,5 +29,13 @@ public class MockSEProvider extends KMJCardSimulator {
 
     void setForceAesKeyCreationFail(boolean fail) {
         mForceAesKeyCreationFail = fail;
+    }
+
+    @Override
+    public short createSymmetricKey(byte alg, short keysize, byte[] buf, short startOff) {
+        if (alg == KMType.AES && mForceAesKeyCreationFail) {
+            CryptoException.throwIt(CryptoException.ILLEGAL_USE);
+        }
+        return super.createSymmetricKey(alg, keysize, buf, startOff);
     }
 }
