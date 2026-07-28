@@ -19,6 +19,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.fail;
 
 import com.android.javacard.seprovider.KMJCardSimulator;
 
@@ -397,14 +398,36 @@ public class KMBaseFunctionalTest {
     public short generateKey(short keyParams) {
         short emptyBlob = KMByteBlob.instance((short) 0);
         short emptyKeyParams = new KMKeyParametersBuilder().build();
+        return generateKey(keyParams, emptyBlob, emptyKeyParams, emptyBlob);
+    }
+
+    /**
+     * Generates a key with the specified attestation parameters.
+     *
+     * @param keyParams CBOR encoded key parameters.
+     * @param attKeyBlob The attestation key blob.
+     * @param attKeyParams The attestation key parameters.
+     * @param attKeyIssuer The issuer subject.
+     * @return Returns a handle to the KMArray instance.
+     */
+    public short generateKey(
+            short keyParams, short attKeyBlob, short attKeyParams, short attKeyIssuer) {
         CommandAPDU apdu =
                 encodeCommandAPDU(
-                        new short[] {keyParams, emptyBlob, emptyKeyParams, emptyBlob},
+                        new short[] {keyParams, attKeyBlob, attKeyParams, attKeyIssuer},
                         INS_GENERATE_KEY_CMD);
         ResponseAPDU response = mSimulator.transmitCommand(apdu);
         assertEquals(0x9000, response.getSW());
         byte[] respBuf = response.getBytes();
-        KMTestUtils.assertCborArrayLength("GenerateKey", respBuf, 4 /* expectedResponseArrayLen */);
+        short actualLen =
+                KMTestUtils.readMajorTypeWithPayloadLength(
+                        respBuf, (short) (KMTestUtils.CBOR_ARRAY_MAJOR_TYPE & 0x00FF));
+        if (actualLen == 1) {
+            short ret = decodeResponse(new short[] {KMInteger.exp()}, respBuf);
+            short err = KMInteger.cast(KMArray.cast(ret).get((short) 0)).getShort();
+            fail("GenerateKey failed with error code: " + err);
+        }
+        assertEquals(4, actualLen);
         // Response = [
         //     uint,                ; ErrorCode
         //     bstr,                ; KeyBlob
@@ -424,6 +447,42 @@ public class KMBaseFunctionalTest {
                         respBuf);
         assertEquals(KMError.OK, KMInteger.cast(KMArray.cast(ret).get((short) 0)).getShort());
         return ret;
+    }
+
+    /**
+     * Attempts to generate a key and expects an error response.
+     *
+     * @param keyParams CBOR encoded key parameters.
+     * @return The error code returned by the applet.
+     */
+    public short generateKeyError(short keyParams) {
+        short emptyBlob = KMByteBlob.instance((short) 0);
+        short emptyKeyParams = new KMKeyParametersBuilder().build();
+        return generateKeyError(keyParams, emptyBlob, emptyKeyParams, emptyBlob);
+    }
+
+    /**
+     * Attempts to generate a key with attestation parameters and expects an error response.
+     *
+     * @param keyParams CBOR encoded key parameters.
+     * @param attKeyBlob The attestation key blob.
+     * @param attKeyParams The attestation key parameters.
+     * @param attKeyIssuer The issuer subject.
+     * @return The error code returned by the applet.
+     */
+    public short generateKeyError(
+            short keyParams, short attKeyBlob, short attKeyParams, short attKeyIssuer) {
+        CommandAPDU apdu =
+                encodeCommandAPDU(
+                        new short[] {keyParams, attKeyBlob, attKeyParams, attKeyIssuer},
+                        INS_GENERATE_KEY_CMD);
+        ResponseAPDU response = mSimulator.transmitCommand(apdu);
+        assertEquals(0x9000, response.getSW());
+        byte[] respBuf = response.getBytes();
+        KMTestUtils.assertCborArrayLength(
+                "GenerateKeyError", respBuf, 1 /* expectedResponseArrayLen */);
+        short ret = decodeResponse(new short[] {KMInteger.exp()}, respBuf);
+        return KMInteger.cast(KMArray.cast(ret).get((short) 0)).getShort();
     }
 
     /**

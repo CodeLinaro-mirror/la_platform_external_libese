@@ -119,6 +119,17 @@ public class KMKeyParametersBuilder {
         return this;
     }
 
+    public KMKeyParametersBuilder attestationChallenge(byte[] value) {
+        mKeyParameters.put("attestation_challenge", byteTag(KMType.ATTESTATION_CHALLENGE, value));
+        return this;
+    }
+
+    public KMKeyParametersBuilder attestationApplicationId(byte[] value) {
+        mKeyParameters.put(
+                "attestation_application_id", byteTag(KMType.ATTESTATION_APPLICATION_ID, value));
+        return this;
+    }
+
     public KMKeyParametersBuilder keySize(short keySize) {
         mKeyParameters.put("key_size", integerTag(KMType.KEYSIZE, keySize));
         return this;
