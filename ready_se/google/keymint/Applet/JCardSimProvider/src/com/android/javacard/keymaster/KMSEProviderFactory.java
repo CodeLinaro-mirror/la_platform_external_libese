@@ -24,9 +24,18 @@ import com.android.javacard.seprovider.KMSEProvider;
  * based on the compilation target.
  */
 public class KMSEProviderFactory {
+    private static KMSEProvider instance;
 
-  /** Creates an instance of the provider for the JCardSim simulation environment. */
-  public static KMSEProvider createInstance() {
-    return new KMJCardSimulator();
-  }
+    /** Creates an instance of the provider for the JCardSim simulation environment. */
+    public static KMSEProvider createInstance() {
+        if (instance == null) {
+            instance = new KMJCardSimulator();
+        }
+        return instance;
+    }
+
+    // Test-only API to inject a mock
+    public static void setInstanceForTesting(KMSEProvider mockInstance) {
+        instance = mockInstance;
+    }
 }

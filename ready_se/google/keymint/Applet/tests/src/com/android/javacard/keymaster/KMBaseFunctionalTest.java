@@ -29,7 +29,8 @@ import com.licel.jcardsim.utils.AIDUtil;
 import javacard.framework.AID;
 import javacard.framework.Util;
 
-import org.junit.BeforeClass;
+import org.junit.After;
+import org.junit.Before;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -62,20 +63,27 @@ public class KMBaseFunctionalTest {
      * The {@code CardSimulator} instance used to manage the applet lifecycle (installation and
      * deletion) and to transmit APDU commands to the applet within the JCardSim environment.
      */
-    protected static CardSimulator mSimulator;
+    protected CardSimulator mSimulator;
 
     /** The {@code KMEncoder} instance used to Encode the data into CBOR format. */
-    protected static KMEncoder mEncoder;
+    protected KMEncoder mEncoder;
 
     /** The {@code KMDecoder} instance used to parse the CBOR data. */
-    protected static KMDecoder mDecoder;
+    protected KMDecoder mDecoder;
+
+    protected MockSEProvider mMockProvider;
 
     /** P1 field in the APDU. */
-    protected static byte mP1;
+    protected byte mP1;
 
-    @BeforeClass
-    public static void setup() {
+    @Before
+    public void setUp() {
         mSimulator = new CardSimulator();
+        // Inject the MockSEProvider instance into the factory. This mock instance will be
+        // retrieved and used by the Applet constructor (e.g., KM3Applet, KM4Applet) when
+        // mSimulator.installApplet() is called below.
+        mMockProvider = new MockSEProvider();
+        KMSEProviderFactory.setInstanceForTesting(mMockProvider);
 
         byte[] aidBytes = HexFormat.of().parseHex(KEYMINT_APPLET_AID);
         byte aidLength = (byte) aidBytes.length;
@@ -117,6 +125,11 @@ public class KMBaseFunctionalTest {
                         mSimulator, new KMJCardSimulator(), mEncoder, mDecoder, mP1);
         appletInitializer.provisionKeyMintApplet();
         appletInitializer.transitionKeyMintToReady();
+    }
+
+    @After
+    public void tearDown() {
+        KMSEProviderFactory.setInstanceForTesting(null);
     }
 
     /**
