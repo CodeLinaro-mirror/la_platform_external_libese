@@ -785,6 +785,10 @@ public class KMBaseFunctionalTest {
         return executeFinishSuccess(opHandleBytes, message, offset, len, null);
     }
 
+    protected short byteBlob(byte[] data) {
+        return KMByteBlob.instance(data, (short) 0, (short) data.length);
+    }
+
     /**
      * Represents the outcome of a successful KeyMint {@code begin} operation.
      *

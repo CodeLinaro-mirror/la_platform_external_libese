@@ -175,6 +175,22 @@ public class KMKeyParametersBuilder {
         return this;
     }
 
+    public KMKeyParametersBuilder deviceUniqueAttestation() {
+        mKeyParameters.put("device_unique_attestation", boolTag(KMType.DEVICE_UNIQUE_ATTESTATION));
+        return this;
+    }
+
+    public KMKeyParametersBuilder minSecBetweenOps(int value) {
+        mKeyParameters.put("min_sec_between_ops", integerTag(KMType.MIN_SEC_BETWEEN_OPS, value));
+        return this;
+    }
+
+    public KMKeyParametersBuilder trustedUserPresenceRequired() {
+        mKeyParameters.put(
+                "trusted_user_presence_required", boolTag(KMType.TRUSTED_USER_PRESENCE_REQUIRED));
+        return this;
+    }
+
     public KMKeyParametersBuilder setDefaultValidity() {
         short notBeforeTag = dateTag(KMType.CERTIFICATE_NOT_BEFORE, 0L);
         short notAfterTag = dateTag(KMType.CERTIFICATE_NOT_AFTER, MAX_EXPIRATION_TIME_MS);
