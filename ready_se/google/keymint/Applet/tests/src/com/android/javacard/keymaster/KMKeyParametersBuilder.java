@@ -94,6 +94,16 @@ public class KMKeyParametersBuilder {
         return this;
     }
 
+    public KMKeyParametersBuilder earlyBootOnly() {
+        mKeyParameters.put("early_boot_only", boolTag(KMType.EARLY_BOOT_ONLY));
+        return this;
+    }
+
+    public KMKeyParametersBuilder rollbackResistance() {
+        mKeyParameters.put("rollback_resistance", boolTag(KMType.ROLLBACK_RESISTANCE));
+        return this;
+    }
+
     public KMKeyParametersBuilder algorithm(byte value) {
         mKeyParameters.put("algorithm", enumTag(KMType.ALGORITHM, value));
         return this;
