@@ -35,6 +35,7 @@ public class KMError {
   public static final short UNSUPPORTED_DIGEST = 12;
   public static final short INCOMPATIBLE_DIGEST = 13;
 
+  public static final short UNSUPPORTED_KEY_FORMAT = 17;
   public static final short UNSUPPORTED_KEY_ENCRYPTION_ALGORITHM = 19;
 
   /** For PKCS8 & PKCS12 */
