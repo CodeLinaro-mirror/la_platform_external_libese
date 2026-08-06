@@ -4036,12 +4036,15 @@ public abstract class KMKeymasterApplet extends Applet implements AppletEvent, E
     // Algorithm must be present
     KMTag.assertPresence(params, KMType.ENUM_TAG, KMType.ALGORITHM, KMError.INVALID_ARGUMENT);
     short alg = KMEnumTag.getValue(KMType.ALGORITHM, params);
+    // Note: The KeyMint specification (IKeyMintDevice.aidl) does not explicitly mandate
+    // returning UNSUPPORTED_KEY_FORMAT for invalid format imports, but we do so to align
+    // with the Rust reference implementation (which throws UnsupportedKeyFormat).
     // key format must be raw if aes, des or hmac and pkcs8 for rsa and ec.
     if ((alg == KMType.AES || alg == KMType.DES || alg == KMType.HMAC) && keyFmt != KMType.RAW) {
-      KMException.throwIt(KMError.UNIMPLEMENTED);
+      KMException.throwIt(KMError.UNSUPPORTED_KEY_FORMAT);
     }
     if ((alg == KMType.RSA || alg == KMType.EC) && keyFmt != KMType.PKCS8) {
-      KMException.throwIt(KMError.UNIMPLEMENTED);
+      KMException.throwIt(KMError.UNSUPPORTED_KEY_FORMAT);
     }
   }
 
