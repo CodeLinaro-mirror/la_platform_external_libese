@@ -94,6 +94,16 @@ public class KMKeyParametersBuilder {
         return this;
     }
 
+    public KMKeyParametersBuilder earlyBootOnly() {
+        mKeyParameters.put("early_boot_only", boolTag(KMType.EARLY_BOOT_ONLY));
+        return this;
+    }
+
+    public KMKeyParametersBuilder rollbackResistance() {
+        mKeyParameters.put("rollback_resistance", boolTag(KMType.ROLLBACK_RESISTANCE));
+        return this;
+    }
+
     public KMKeyParametersBuilder algorithm(byte value) {
         mKeyParameters.put("algorithm", enumTag(KMType.ALGORITHM, value));
         return this;
@@ -116,6 +126,17 @@ public class KMKeyParametersBuilder {
 
     public KMKeyParametersBuilder nonce(byte[] nonce) {
         mKeyParameters.put("nonce", byteTag(KMType.NONCE, nonce));
+        return this;
+    }
+
+    public KMKeyParametersBuilder attestationChallenge(byte[] value) {
+        mKeyParameters.put("attestation_challenge", byteTag(KMType.ATTESTATION_CHALLENGE, value));
+        return this;
+    }
+
+    public KMKeyParametersBuilder attestationApplicationId(byte[] value) {
+        mKeyParameters.put(
+                "attestation_application_id", byteTag(KMType.ATTESTATION_APPLICATION_ID, value));
         return this;
     }
 
@@ -161,6 +182,22 @@ public class KMKeyParametersBuilder {
 
     public KMKeyParametersBuilder publicExponent(long value) {
         mKeyParameters.put("public_exponent", ulongTag(KMType.RSA_PUBLIC_EXPONENT, value));
+        return this;
+    }
+
+    public KMKeyParametersBuilder deviceUniqueAttestation() {
+        mKeyParameters.put("device_unique_attestation", boolTag(KMType.DEVICE_UNIQUE_ATTESTATION));
+        return this;
+    }
+
+    public KMKeyParametersBuilder minSecBetweenOps(int value) {
+        mKeyParameters.put("min_sec_between_ops", integerTag(KMType.MIN_SEC_BETWEEN_OPS, value));
+        return this;
+    }
+
+    public KMKeyParametersBuilder trustedUserPresenceRequired() {
+        mKeyParameters.put(
+                "trusted_user_presence_required", boolTag(KMType.TRUSTED_USER_PRESENCE_REQUIRED));
         return this;
     }
 
