@@ -59,7 +59,7 @@ transient memory wrappers.
 
 *   **Heap Paradigms**: For a deep technical dive into how transient RAM
     allocations operate under the hood to prevent NVM bloat, refer to the
-    [Flyweight Memory Paradigm Guide](../references/heap_management_paradigm.md).
+    [Flyweight Memory Paradigm Guide](heap_management_paradigm.md).
 
 ## APDU Processing Flow
 
